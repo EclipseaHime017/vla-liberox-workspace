@@ -12,6 +12,7 @@
 | `final` | Final Reward：`(1−α)·sparse + α·stage + κ·PBRS`（`fusion_mode: additive`）；乘性形式 `multiplicative` 为 −stage(t+1)·(sparse + κ·PBRS) | 按 α、κ 需要 Stage 和/或 RynnValue |
 
 - `alpha=0, κ=0` 即 sparse；`alpha=0, κ>0` 即 RynnValue；`alpha=1, κ=0` 即 Stage。
+- 默认值（`configs/rewards/reward.yaml`）：训练没有指定来源时用 `rynnvalue`，κ=0.1；选用 `final` 时 α=0.5，即稀疏与 Stage 各占一半，需要 Stage 关键帧。
 - 奖励不做归一化。
 - 基于势函数的整形（PBRS）逐步累加后只剩区间两端的 γᴸΦ(end) − Φ(start)；理论上不改变最优策略，也不改变优势 Q−V（Q 与 V 同减 Φ(s)），实际效果取决于 critic 的估计误差。
 
@@ -33,7 +34,7 @@ Robometer 给出每条轨迹的进度和成功概率，用于评价展示和数�
 
 ## 4. 配置与命令
 
-`configs/rewards/reward.yaml`：前半部分决定 RynnValue 推理（`model`、`revision`、`max_frames`、`dtype`）；后半部分只用于从已有输出推导训练奖励（`fusion_mode`、`alpha`、`stage_exponent`、`gamma`、`shaping_weight`）。`configs/rewards/robometer.yaml` 配置 Robometer 评价。
+`configs/rewards/reward.yaml`：前半部分决定 RynnValue 推理（`model`、`revision`、`max_frames`、`dtype`）；后半部分只用于从已有输出推导训练奖励（`source`、`fusion_mode`、`alpha`、`stage_exponent`、`gamma`、`shaping_weight`）。`configs/rewards/robometer.yaml` 配置 Robometer 评价。
 
 平台在「数据集」页面完成全部操作。终端命令：
 

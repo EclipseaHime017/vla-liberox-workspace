@@ -140,7 +140,7 @@ class DatasetRewardVersions:
                           "revision": robo.get("model", {}).get("revision")},
         }
         configs["final"] = {**common, "stage_exponent": reward.get("stage_exponent", 2.0),
-                            "alpha": reward.get("alpha", 0.0),
+                            "alpha": reward.get("alpha", 0.5),
                             "base_coefficient": reward.get("base_coefficient"),
                             "fusion_mode": reward.get("fusion_mode", "additive"),
                             "shaping_weight": reward["shaping_weight"]}

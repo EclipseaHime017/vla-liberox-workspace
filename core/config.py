@@ -290,7 +290,7 @@ def validate_train_config(raw: dict[str, Any], path: Path) -> LoadedConfig:
         reward.update(source=source, rynnvalue=needs_rynnvalue({**reward, "source": source}))
         reward.setdefault("stage_exponent", 2.0)
         reward.setdefault("fusion_mode", "additive")
-        reward.setdefault("alpha", 0.0)
+        reward.setdefault("alpha", 0.5)
         for name in ("manifest_path", "manifest_sha256", "version_id"):
             reward.setdefault(name, None)
     if isinstance(raw, dict) and isinstance(raw.get("data"), dict):

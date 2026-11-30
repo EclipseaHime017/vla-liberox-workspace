@@ -166,3 +166,16 @@ def test_default_entrypoint_uses_composed_iql_profile():
     from core.config import DEFAULT_TRAIN_CONFIG
     assert DEFAULT_TRAIN_CONFIG == IQL_PRESET
     assert load_train_config().raw == load_train_config(IQL_PRESET).raw
+
+
+def test_default_training_reward_is_rynnvalue_and_final_weighs_stage_equally():
+    from core.config import needs_stage
+    reward = load_train_config(IQL_PRESET).raw["reward"]
+    # Runs that choose no source train on RynnValue, which needs no Stage keyframes.
+    assert reward["source"] == "rynnvalue" and not needs_stage(reward)
+    assert reward["alpha"] == 0.5
+    raw = copy.deepcopy(load_train_config(IQL_PRESET).raw)
+    raw["reward"].update(source="final")
+    raw["reward"].pop("alpha")
+    fused = validate_train_config(raw, IQL_PRESET).raw["reward"]
+    assert fused["alpha"] == 0.5 and needs_stage(fused)

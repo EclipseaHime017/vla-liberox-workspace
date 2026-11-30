@@ -105,7 +105,7 @@ export function FrozenDatasetCard({ dataset, disabled, robometerUnavailable, onR
     }
     if (finalMode) {
       request.stage_exponent = parameters.stage_exponent;
-      request.alpha = parameters.alpha ?? 0;
+      request.alpha = parameters.alpha ?? 0.5;
       request.fusion_mode = parameters.fusion_mode ?? "additive";
       request.shaping_weight = parameters.shaping_weight;
     }

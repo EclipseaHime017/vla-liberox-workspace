@@ -304,7 +304,7 @@ class OfflineJobService(WorkQueue, DatasetRewardVersions):
             } | ({
                 "reward_source": reward_source,
                 "reward_stage_exponent": raw["reward"].get("stage_exponent", 2.0),
-                "reward_alpha": raw["reward"].get("alpha", 0.0),
+                "reward_alpha": raw["reward"].get("alpha", 0.5),
                 "reward_fusion_mode": raw["reward"].get("fusion_mode", "additive"),
                 "reward_rynnvalue": reward_source == "rynnvalue" or (
                     reward_source == "final" and raw["reward"]["shaping_weight"] > 0),
@@ -1357,7 +1357,7 @@ class OfflineJobService(WorkQueue, DatasetRewardVersions):
                 "source_dataset_sha256": dataset.get("dataset_sha256"),
                 "reward": {
                     "source": source,
-                    "alpha": raw["reward"].get("alpha", 0.0),
+                    "alpha": raw["reward"].get("alpha", 0.5),
                     "fusion_mode": raw["reward"].get("fusion_mode", "additive"),
                     "stage_exponent": raw["reward"].get("stage_exponent", 2.0),
                     "rynnvalue": raw["reward"]["rynnvalue"],
