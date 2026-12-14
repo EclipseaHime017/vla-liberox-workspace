@@ -1,5 +1,6 @@
 export type AppRoute =
   | "collect"
+  | "robot"
   | "runs"
   | "dataset"
   | "training"

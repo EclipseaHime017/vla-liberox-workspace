@@ -45,6 +45,7 @@ cd web && conda run -n vla-liberox npx vitest run && conda run -n vla-liberox np
 | 新增训练方法 | `core/methods.py`、`core/config.py` 的 `TRAIN_SCHEMA`、`train/methods/`、`configs/methods/`；带 critic 的方法另见导出与推理链路 | [训练方法](methods.md) |
 | 修改奖励公式 | `rewards/pbrs.py`、`rewards/stage/`、`rewards/fusion.py`、`configs/rewards/reward.yaml` | [奖励](rewards.md) |
 | 新增任务场景 | `configs/tasks/`、`tasks/` | [任务](tasks.md) |
+| 真机采集 | `studio/robot/`、`configs/devices/franka.yaml`、`configs/tasks/real_robot.yaml`；`server.py` 及其导入只能依赖标准库、NumPy、PyYAML 和 franky | [真机采集](robot.md) |
 | 新增接口与页面 | `studio/api/`（在 `studio/main.py` 注册）、`studio/services/`；`web/src/pages/`、`web/src/features/` | [平台](studio.md) |
 | 新增命令 | `<包>/commands/<名>.py` + `<包>/__main__.py` 的 `COMMANDS` | — |
 | 新增上游或改版本 | `third_party/lock.yaml`、`third_party/patches/`、`envs/roles.yaml` | [third_party](../third_party/README.md) |

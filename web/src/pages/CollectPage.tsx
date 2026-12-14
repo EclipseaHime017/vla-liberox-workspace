@@ -26,6 +26,9 @@ function fixed(values: number[] | null, digits = 4): string {
   return values ? values.map((value) => value.toFixed(digits)).join(", ") : "—";
 }
 
+/** Real-robot runs cannot be rewound or branched: they belong to the robot page and the run list. */
+const simulated = (run: Session) => run.platform !== "real";
+
 function CollectPage({ statusTarget = null }: { statusTarget?: HTMLElement | null }) {
   const [bootstrap, setBootstrap] = useState<Bootstrap | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -111,7 +114,8 @@ function CollectPage({ statusTarget = null }: { statusTarget?: HTMLElement | nul
         api<Session[]>("/api/sessions"),
         getControllers(),
       ]))
-      .then(([boot, history, catalog]) => {
+      .then(([boot, runs, catalog]) => {
+        const history = runs.filter(simulated);
         setBootstrap(boot);
         setControlFrame(boot.config.manual.control_frame ?? "world");
         setSessions(history);
@@ -197,8 +201,9 @@ function CollectPage({ statusTarget = null }: { statusTarget?: HTMLElement | nul
     let current = true;
     const timer = window.setInterval(() => {
       api<Session[]>("/api/sessions")
-        .then((history) => {
+        .then((runs) => {
           if (!current) return;
+          const history = runs.filter(simulated);
           setSessions(history);
           const visible = filterByPolicyScope(filterByTaskScope(history, bootstrap?.task_catalog ?? [], sessionTaskFilter), sessionPolicyFilter);
           if (!visible.some((item) => item.id === selectedId)) {

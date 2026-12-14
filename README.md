@@ -40,7 +40,7 @@ python envs/setup.py --role train --family pi05 --dry-run     # print the plan
 python envs/setup.py --role train --family pi05               # install
 ```
 
-Roles: `dev`, `studio`, `teleop`, `reward-rynnvalue`, `reward-robometer`, `train`, `hpc`, `eval`, `infer`. System packages and manual steps are listed in [docs/install.md](docs/install.md) (Chinese).
+Roles: `dev`, `studio`, `teleop`, `robot`, `robot-server`, `reward-rynnvalue`, `reward-robometer`, `train`, `hpc`, `eval`, `infer`. System packages and manual steps are listed in [docs/install.md](docs/install.md) (Chinese).
 
 ## Quick start
 
@@ -54,7 +54,7 @@ python -m cluster evaluate            # headless closed-loop evaluation
 
 ## Documentation
 
-Detailed guides are in Chinese under [`docs/`](docs/): install, architecture, studio, training, methods, models, tasks, rewards, evaluation, cluster, data.
+Detailed guides are in Chinese under [`docs/`](docs/): install, architecture, studio, robot (Franka Panda data collection), training, methods, models, tasks, rewards, evaluation, cluster, data.
 
 AI agents working in this repository start with [docs/agent.md](docs/agent.md); deployment and environment checks follow the [deploy skill](skills/deploy/SKILL.md) (`python skills/deploy/scripts/preflight.py --role <role>` is read-only).
 

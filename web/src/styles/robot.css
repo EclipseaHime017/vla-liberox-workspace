@@ -1,0 +1,26 @@
+.robot-page { display: grid; gap: 16px; }
+.robot-notice { padding: 11px 16px; border-radius: 12px; color: #7a4d00; background: #fff6e0; font-size: 13px; }
+.robot-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; }
+.robot-main, .robot-side { min-width: 0; display: grid; gap: 14px; }
+.robot-owner { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 16px; padding: 16px 20px; border-radius: 14px; background: #e9ecf0; color: #3b4350; }
+.robot-owner strong { font-size: 22px; }
+.robot-owner span { font-size: 13px; }
+.robot-owner.policy { background: #dcebff; color: #0a4a96; }
+.robot-owner.human { background: #ffe1cc; color: #8a3a00; }
+.robot-view { position: relative; overflow: hidden; border-radius: 14px; }
+.robot-view img { display: block; width: 100%; height: auto; background: #000; }
+.robot-view > p { margin: 0; padding: 120px 20px; text-align: center; color: var(--muted); font-size: 14px; }
+.robot-view > div { display: grid; grid-template-columns: 1fr 1fr; padding: 9px 14px; color: var(--muted); font-size: 12px; }
+.robot-view > .robot-camera-error { position: absolute; inset: 0 0 auto; padding: 10px 14px; background: rgba(176, 30, 30, .92); color: #fff; }
+.robot-metrics { margin: 0; padding: 14px 18px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; border-radius: 14px; }
+.robot-metrics dt { color: var(--muted); font-size: 12px; }
+.robot-metrics dd { margin: 4px 0 0; font-size: 15px; overflow-wrap: anywhere; }
+.robot-side .panel > :not(.panel-title) { margin: 14px 16px; }
+.robot-side .panel > .hint { padding: 0; }
+.robot-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.robot-buttons button { flex: 1; white-space: nowrap; }
+.robot-form, .robot-run { display: grid; gap: 12px; }
+.robot-form label { display: grid; gap: 6px; min-width: 0; color: var(--muted); font-size: 13px; }
+.robot-form input, .robot-form select { width: 100%; min-width: 0; padding: 9px 11px; border: 1px solid var(--line-strong); border-radius: 10px; color: var(--text); background: #fff; }
+.robot-run > .robot-takeover { padding: 18px; border-color: transparent; background: #d9600f; color: #fff; font-size: 17px; font-weight: 650; }
+@media (max-width: 1000px) { .robot-layout { grid-template-columns: 1fr; } .robot-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

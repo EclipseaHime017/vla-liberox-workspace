@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { TaskFilter } from "../features/run-config/TaskSelector";
-import { ALL_TASK_SCOPE, scopeForTask, taskIdsForScope, type TaskScope } from "../features/run-config/taskHierarchy";
+import { recordedTasks, ALL_TASK_SCOPE, scopeForTask, taskIdsForScope, type TaskScope } from "../features/run-config/taskHierarchy";
 import {
   getBootstrap, getMethods, getTensorBoard, getTrainingDefaults, listOfflineJobs,
   listTrainingDatasets, startTensorBoard, enqueueTraining, getTrainingQueue, getOfflineJob, stopOfflineJob,
@@ -82,7 +82,7 @@ export function TrainingPage() {
     void Promise.all([getBootstrap(), getTrainingDefaults(), listOfflineJobs(), getTensorBoard(), getMethods()])
       .then(([nextBootstrap, nextDefaults, jobs, board, catalog]) => {
         setMethods(catalog.methods); setAlgorithm(catalog.default);
-        setBootstrap(nextBootstrap); setDefaults(nextDefaults); setTaskScope(scopeForTask(nextBootstrap.task_catalog, nextBootstrap.task.task_id));
+        setBootstrap(nextBootstrap); setDefaults(nextDefaults); setTaskScope(scopeForTask(recordedTasks(nextBootstrap), nextBootstrap.task.task_id));
         setModelFamily(String(nextDefaults.model?.model_family ?? nextDefaults.models?.[0]?.id ?? ""));
         const { reward_rynnvalue: legacyRynn, ...advanced } = nextDefaults.advanced;
         setParameters({ ...nextDefaults.basic, ...advanced, ...nextDefaults.monitoring, ...nextDefaults.model,
@@ -99,7 +99,7 @@ export function TrainingPage() {
     if (!bootstrap) return;
     let current = true;
     setDatasetsLoading(true); setDatasets([]); setDatasetId("");
-    void (taskId ? listTrainingDatasets(taskId) : listTrainingDatasets(undefined, taskIdsForScope(bootstrap.task_catalog, taskScope))).then((values) => {
+    void (taskId ? listTrainingDatasets(taskId) : listTrainingDatasets(undefined, taskIdsForScope(recordedTasks(bootstrap), taskScope))).then((values) => {
       if (current) setDatasets(values.filter((item) => item.integrity_status === "HEALTHY"));
     }).catch((reason) => { if (current) setError(String(reason)); })
       .finally(() => { if (current) setDatasetsLoading(false); });
@@ -192,7 +192,7 @@ export function TrainingPage() {
     const request = ++refreshRequest.current;
     setDefaultsKey("");
     const requestedScope = JSON.stringify(taskScope);
-    const values = await (taskId ? listTrainingDatasets(taskId) : listTrainingDatasets(undefined, taskIdsForScope(bootstrap?.task_catalog ?? [], taskScope)));
+    const values = await (taskId ? listTrainingDatasets(taskId) : listTrainingDatasets(undefined, taskIdsForScope(recordedTasks(bootstrap), taskScope)));
     if (taskIdRef.current !== requestedScope || request !== refreshRequest.current) return;
     setDatasets(values.filter((item) => item.integrity_status === "HEALTHY"));
     setRewardRevision((value) => value + 1);
@@ -272,7 +272,7 @@ export function TrainingPage() {
               disabled={Boolean(modelFamily) && !item.families.includes(modelFamily)}>{`${item.label} · ${item.summary}`}</option>)}
           </select></label>
           <ModelConfigPanel models={defaults?.models} parameters={parameters} onChange={patchParameter} />
-          <TaskFilter tasks={bootstrap?.task_catalog ?? []} value={taskScope} onChange={setTaskScope} labelPrefix="训练" />
+          <TaskFilter tasks={recordedTasks(bootstrap)} value={taskScope} onChange={setTaskScope} labelPrefix="训练" />
           <label>冻结数据集<select value={datasetId} disabled={datasetsLoading} onChange={(event) => setDatasetId(event.target.value)}><option value="">{datasetsLoading ? "加载数据集…" : "请选择"}</option>{availableDatasets.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.member_count} 条</option>)}</select></label>
           {!rewardFree && <label>训练奖励<select value={rewardSource} disabled={busy || datasetsLoading || !datasetId}
             onChange={(event) => setRewardSource(event.target.value as "final" | "rynnvalue")}>

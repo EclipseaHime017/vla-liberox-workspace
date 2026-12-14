@@ -209,7 +209,7 @@ def test_api_create_conflict_stop_branch_and_artifact(tmp_path: Path):
             if getattr(route, "path", None) == "/api/sessions/{run_id}"
             and "DELETE" in getattr(route, "methods", set())
         )
-        assert await endpoint("/api/bootstrap")(request) == {"ok": True}
+        assert await endpoint("/api/bootstrap")(request) == {"ok": True, "robot_task_catalog": []}
         assert (await endpoint("/api/controller")(request))["state"] == "READY"
         assert (await endpoint("/api/controller/calibrate", "POST")(request))["state"] == "CALIBRATING"
         body = DraftRequest(

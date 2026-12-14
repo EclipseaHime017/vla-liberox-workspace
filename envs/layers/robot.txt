@@ -1,0 +1,2 @@
+# Cameras of the real-robot platform (robot role), installed after studio.txt.
+pyrealsense2==2.58.4.10922

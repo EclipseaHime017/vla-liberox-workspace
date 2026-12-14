@@ -9,9 +9,12 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
 from core.data import load_manifest, prepare_dataset
 from sim.recording import load_trajectory
+from studio.api import robot as robot_api
 from studio.exceptions import ConflictError
 from studio.recording.episode_recorder import EpisodeRecorderFactory
 from studio.robot.client import RobotClient
@@ -354,7 +357,7 @@ def test_an_arm_fault_keeps_the_recording_but_not_as_training_data(platform):
     wait_for(lambda: session.action_count >= 6)
     platform.server.controller.driver.fault = "joint_reflex"
     wait_for(lambda: session.status == "ERROR", 30)
-    assert "机械臂已停机：joint_reflex" in session.error
+    assert session.error == "机械臂已停机：joint_reflex"
     trajectory, _ = load_trajectory(Path(session.trajectory))
     assert len(trajectory["env_action"]) == session.action_count >= 6
     assert TrainingDatasetService.classify(platform.manager.get_public(session.id))[2] is False
@@ -379,3 +382,35 @@ def test_real_task_file_is_strict(tmp_path):
     path.write_text("schema_version: 1\ntasks: [{task_id: 'LEVEL1::x', label: a, prompt: b}]\n")
     with pytest.raises(ValueError, match="REAL::"):
         load_real_tasks(path)
+
+
+def test_api_runs_one_episode_with_explicit_operator_decisions(platform):
+    app = FastAPI()
+    app.state.robot_service = platform.robot
+    app.include_router(robot_api.router)
+    with TestClient(app) as client:
+        assert client.get("/api/robot").json()["connected"] is False
+        assert client.post("/api/robot/session", json=REQUEST).status_code == 409
+        assert client.post("/api/robot/connect").json()["connected"] is True
+        assert client.post("/api/robot/operate", json={"operation": "enable"}).status_code == 422  # only by a session
+        assert client.post("/api/robot/operate", json={"operation": "home"}).json()["state"]["homing"]
+        assert client.post("/api/robot/session", json=REQUEST).status_code == 409
+        assert client.post("/api/robot/operate", json={"operation": "disable"}).status_code == 200
+        wait_for(lambda: not client.get("/api/robot").json()["state"]["homing"])
+        assert client.post("/api/robot/session", json={**REQUEST, "gamma": 1}).status_code == 422
+        started = client.post("/api/robot/session", json=REQUEST)
+        assert started.status_code == 201, started.text
+        wait_for(lambda: client.get("/api/robot").json()["session"]["status"] == "READY")
+        assert client.post("/api/robot/session/begin").status_code == 200
+        wait_for(lambda: client.get("/api/robot").json()["session"]["action_count"] >= 6)
+        assert client.post("/api/robot/session/takeover").status_code == 200
+        wait_for(lambda: client.get("/api/robot").json()["session"]["control_owner"] == "human")
+        assert client.post("/api/robot/disconnect").status_code == 409
+        assert client.post("/api/robot/session/handback").status_code == 200
+        assert client.post("/api/robot/session/finish", json={"outcome": "maybe"}).status_code == 422
+        assert client.post("/api/robot/session/finish", json={"outcome": "failure"}).status_code == 200
+        wait_for(lambda: client.get("/api/robot").json()["session"]["status"] == "COMPLETED", 30)
+        session = client.get("/api/robot").json()["session"]
+        assert session["stopped_reason"] == "failure" and not session["success"] and session["human_action_count"] >= 1
+        assert client.post("/api/robot/session/takeover").status_code == 409
+        assert client.post("/api/robot/disconnect").json()["connected"] is False

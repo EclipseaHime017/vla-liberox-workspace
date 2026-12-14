@@ -88,6 +88,7 @@ python -m cluster evaluate            # 无头闭环评测，configs/cluster/eva
 | --- | --- |
 | [安装](docs/install.md) | 角色、环境层、人工步骤、检查安装 |
 | [架构](docs/architecture.md) | 包与依赖方向、数据流、配置组合 |
+| [真机采集](docs/robot.md) | Franka Panda：连接、配置、运行中接管、数据格式 |
 | [平台使用](docs/studio.md) | 页面操作、接管设备、平台命令 |
 | [训练](docs/training.md) | 网页与终端训练、导出、监控 |
 | [训练方法](docs/methods.md) | 现有方法、方法接口、带 critic 的导出与推理、新增方法的步骤 |

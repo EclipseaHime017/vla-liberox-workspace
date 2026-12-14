@@ -16,7 +16,7 @@ from sim.control import confirmed_success_step, success_confirm_steps
 from studio.domain.run import ACTIVE_STATES, SimulationSession, utc_now
 from studio.exceptions import ConflictError
 from studio.robot.cameras import CameraPair
-from studio.robot.client import RobotClient
+from studio.robot.client import RobotClient, RobotError
 from studio.robot.config import CAMERAS, RobotConfig, load_robot_config
 from studio.robot.control import Requests, SpaceMouseOperator, run_shared_control
 from studio.robot.observation import policy_observation
@@ -46,6 +46,13 @@ class RobotSessionService:
         self.camera_error: str | None = None
         self.preview: tuple[bytes | None, int] = (None, 0)
         self._preview_stop: threading.Event | None = None
+
+    def tasks(self) -> list[dict[str, Any]]:
+        try:
+            return list(self.load_tasks().values())
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            LOGGER.warning("Real-robot tasks are unavailable: %s", exc)
+            return []
 
     # Connection -----------------------------------------------------------------------------
 
@@ -319,7 +326,8 @@ class RobotSessionService:
             if result.reason == "success" and not recorder.mark_success(success_confirm_steps()):
                 raise ValueError("The episode is shorter than the success confirmation")
         except Exception as exc:
-            record.error, record.stopped_reason = f"{type(exc).__name__}: {exc}", "error"
+            record.error = str(exc) if isinstance(exc, RobotError) else f"{type(exc).__name__}: {exc}"
+            record.stopped_reason = "error"
             LOGGER.exception("Robot session %s failed", record.id)
         finally:
             try:

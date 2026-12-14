@@ -7,6 +7,7 @@
 ```text
 configs/tasks/
 ├── registry.yaml         # 家族索引、默认任务 ID
+├── real_robot.yaml       # 真机任务：ID、名称和提示词，见 robot.md
 └── my_task.yaml          # 一个任务家族及其场景变体
 tasks/
 └── my_scene/

@@ -37,7 +37,7 @@ core  ←  sim, rewards  ←  train  ←  cluster, studio
 
 | 部分 | 位置 | 内容 |
 | --- | --- | --- |
-| 后端 | `studio/` | `main.py` 组装应用；`api/` 路由；`services/` 任务队列、数据集、评价与训练任务；`policies/` 平台推理；`devices/` SpaceMouse、FACTR；`recording/`、`storage/` 录制与存储；`workers/` 后台任务进程；`commands/` 命令行入口 |
+| 后端 | `studio/` | `main.py` 组装应用；`api/` 路由；`services/` 任务队列、数据集、评价与训练任务；`policies/` 平台推理；`devices/` SpaceMouse、FACTR；`robot/` 真机会话、共享控制、相机，以及在控制机上运行的 Franka 控制服务；`recording/`、`storage/` 录制与存储；`workers/` 后台任务进程；`commands/` 命令行入口 |
 | 前端 | `web/` | `src/pages/` 页面；`src/features/` 按功能的组件与接口（run-control、dataset、training、evaluation 等）；`src/components/` 通用组件；`src/api/` 请求与 WebSocket |
 | 训练 | `train/` | `models/` 家族实现（VLA-Adapter、π₀.₅）；`methods/` 方法接口、BC、IQL、critic、选择器；`replay.py` 回放数据；`trainer.py` 单卡训练；`distributed.py` 多卡；`export.py` 导出；`pipeline.py` 终端流水线 |
 

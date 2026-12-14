@@ -10,6 +10,7 @@ COMMANDS = {
     "setup-factr": ("studio.commands.setup_factr", "Install or check the pinned FACTR runtime"),
     "check-factr": ("studio.commands.check_factr", "Interactive FACTR calibration and control check"),
     "check-spacemouse": ("studio.commands.check_spacemouse", "SpaceMouse input and manual-control check"),
+    "robot-server": ("studio.robot.server", "Franka motion server (runs on the control machine)"),
     "check-model": ("studio.commands.check_model", "Smoke-test one model through the running platform"),
 }
 

@@ -21,6 +21,10 @@ python -m studio
 - 完成的分支可「设为主线」后继续操作，可以从任意已保存帧继续，包括最后一帧。续跑的总步数包含已保存的前缀。
 - 策略统一使用所选任务的完整提示词。任务注册见 [任务](tasks.md)。
 
+**真机：策略运行与接管**
+
+在 Franka Panda 上运行策略，用 SpaceMouse 随时接管并可交还，录成一条连续轨迹。安装、配置和操作见 [真机采集](robot.md)。
+
 **运行记录与关键帧**
 
 - 「运行记录」检索历史仿真和接管记录；「数据集」中的轨迹详情可查看录像、动作、评价曲线和奖励。
@@ -111,4 +115,5 @@ python -m studio setup-factr --install-usb-rule
 | `python -m studio check-model --model <ID>` | 平台运行时，对一个模型做仿真、短训练和导出加载检查；结束后自动清理本次产生的记录、数据集、模型和任务 |
 | `python -m studio migrate-run-layout [--apply\|--rollback]` | 预览、迁移或回滚旧录制目录，见 [数据](data.md) |
 | `python -m studio setup-factr`、`check-factr`、`check-spacemouse` | 接管设备 |
+| `python -m studio.robot.server` | 真机控制服务，在控制机上运行，见 [真机采集](robot.md) |
 | `python -m studio evaluate-policies`、`critic-diagnostic` | 后台任务进程，由平台队列启动 |

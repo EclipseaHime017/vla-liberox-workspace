@@ -76,7 +76,7 @@ def test_reward_roles_use_only_their_own_environment_and_model():
 
 def test_reward_environments_are_started_from_the_root_and_never_install_the_repository():
     from_root = {name for name, spec in CONFIG["environments"].items() if not setup.installs_repository(spec)}
-    assert from_root == {"rynnvalue-reward", "robometer-reward"}
+    assert from_root == {"rynnvalue-reward", "robometer-reward", "franka-control"}
     for unit, spec in CONFIG["units"].items():
         for step in spec["steps"]:
             (kind, value), = step.items()
@@ -84,6 +84,12 @@ def test_reward_environments_are_started_from_the_root_and_never_install_the_rep
                 assert not (kind == "pip" and "." in value), (unit, step)
     with pytest.raises(SystemExit, match="installed or from-root"):
         setup.installs_repository({"repository": "copied"})
+
+
+def test_the_robot_control_machine_installs_nothing_of_the_platform():
+    units, steps = plan("robot-server")
+    assert environments(steps) == {"franka-control"} and not clones(steps)
+    assert not [value for _, _, kind, value in steps if kind == "pip" and "-r" in value]
 
 
 def test_verify_imports_isolated_where_installed_and_from_the_root_elsewhere(monkeypatch, capsys):

@@ -20,6 +20,7 @@ from studio.api import (
     methods,
     offline_jobs,
     policies,
+    robot,
     runs,
     tools,
     training_datasets,
@@ -38,6 +39,7 @@ from studio.services.trajectory_evaluation_service import TrajectoryEvaluationSe
 from studio.services.robometer_evaluation_service import RobometerEvaluationService
 from studio.services.stage_annotation_service import StageAnnotationService
 from studio.services.storage_maintenance import StorageMaintenance, StorageRequestGate
+from studio.robot.session import RobotSessionService
 from studio.workers.simulation_worker import SimulationManager
 
 
@@ -89,6 +91,8 @@ def create_app(
                 worker.work_queue = app.state.offline_job_service
                 app.state.dataset_export_service = DatasetExportService(
                     app.state.training_dataset_service, ui_config, app.state.offline_job_service)
+                app.state.robot_service = RobotSessionService(
+                    worker, datasets=app.state.training_dataset_service)
                 app.state.offline_job_service.start_training_queue()
             else:
                 app.state.dataset_export_service = None
@@ -98,10 +102,14 @@ def create_app(
                 app.state.offline_job_service = None
                 app.state.critic_diagnostic_service = None
                 app.state.return_distribution_service = None
+                app.state.robot_service = None
                 app.state.stage_annotation_service = None
             try:
                 yield
             finally:
+                robot_service = getattr(app.state, "robot_service", None)
+                if robot_service is not None:
+                    await asyncio.to_thread(robot_service.close)  # the arm stops first
                 exports = getattr(app.state, "dataset_export_service", None)
                 if exports is not None:
                     await asyncio.to_thread(exports.close)
@@ -123,6 +131,7 @@ def create_app(
     app.state.storage_maintenance = maintenance
     app.add_middleware(StorageRequestGate, maintenance=maintenance)
     app.include_router(runs.router)
+    app.include_router(robot.router)
     app.include_router(drafts.router)
     app.include_router(controller.router)
     app.include_router(datasets.router)

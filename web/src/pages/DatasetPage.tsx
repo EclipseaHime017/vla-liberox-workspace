@@ -21,7 +21,7 @@ import { StorageRepair } from "../features/dataset/StorageRepair";
 import { TaskFilter } from "../features/run-config/TaskSelector";
 import { PolicyFilter } from "../features/run-config/PolicyFilter";
 import { ALL_POLICY_SCOPE, policyOptions, policyScopeParameters } from "../features/run-config/policyScope";
-import { ALL_TASK_SCOPE, filterByTaskScope, scopeForTask, taskIdsForScope, type TaskScope } from "../features/run-config/taskHierarchy";
+import { recordedTasks, ALL_TASK_SCOPE, filterByTaskScope, scopeForTask, taskIdsForScope, type TaskScope } from "../features/run-config/taskHierarchy";
 
 const sources = ["inference", "manual", "policy_requery"] as const;
 const outcomes = ["success", "failure"] as const;
@@ -81,7 +81,7 @@ export function DatasetPage() {
   const refresh = async (nextTask = taskId, nextPage = page, nextPageSize = pageSize) => {
     if (!bootstrap) return;
     const request = ++listRequest.current;
-    const ids = taskIdsForScope(bootstrap.task_catalog, taskScope);
+    const ids = taskIdsForScope(recordedTasks(bootstrap), taskScope);
     setRunsLoading(true); setDatasetsLoading(true);
     const runsRequest = (nextTask ? listDatasetRuns(nextTask, nextPage, nextPageSize, undefined, policyScope) : listDatasetRuns("", nextPage, nextPageSize, ids, policyScope))
       .then((nextRuns) => {
@@ -108,7 +108,7 @@ export function DatasetPage() {
     void Promise.all([getDatasetSummary(), getBootstrap()])
       .then(([nextSummary, nextBootstrap]) => {
         setSummary(nextSummary); setBootstrap(nextBootstrap);
-        setTaskScope(scopeForTask(nextBootstrap.task_catalog, nextBootstrap.task.task_id));
+        setTaskScope(scopeForTask(recordedTasks(nextBootstrap), nextBootstrap.task.task_id));
       })
       .catch((reason) => setError(String(reason)));
   }, []);
@@ -141,7 +141,7 @@ export function DatasetPage() {
   }, [detail, busy]);
 
   const taskStats = useMemo(() => {
-    const groups = filterByTaskScope(summary?.tasks ?? [], bootstrap?.task_catalog ?? [], taskScope);
+    const groups = filterByTaskScope(summary?.tasks ?? [], recordedTasks(bootstrap), taskScope);
     const runs = groups.reduce((total, group) => total + group.runs, 0);
     const successes = groups.reduce((total, group) => total + group.successes, 0);
     return { runs, success_rate: runs ? successes / runs : 0 };
@@ -169,7 +169,7 @@ export function DatasetPage() {
   const openBuilder = (parent?: TrainingDataset) => {
     setBuilder(true); setPreview(null); setError("");
     if (parent) {
-      setTaskScope(scopeForTask(bootstrap?.task_catalog ?? [], parent.task_id)); setPage(1);
+      setTaskScope(scopeForTask(recordedTasks(bootstrap), parent.task_id)); setPage(1);
       setPolicyScope(ALL_POLICY_SCOPE);
       setParentId(parent.id); setName(`${parent.name} · 派生`);
       setParentSuccessSteps(parent.success_consecutive_steps ?? null);
@@ -288,7 +288,7 @@ export function DatasetPage() {
       <div className="dataset-section-tabs surface"><button className={section === "evaluation" ? "active" : ""} onClick={() => { setSection("evaluation"); setBuilder(false); }}>轨迹评价</button><button className={section === "package" ? "active" : ""} onClick={() => setSection("package")}>打包训练数据集</button></div>
       <div className="surface dataset-browser">
         <div className="dataset-toolbar">
-          <div className="data-filter-row"><TaskFilter tasks={bootstrap?.task_catalog ?? []} value={taskScope} disabled={busy} onChange={(value) => {
+          <div className="data-filter-row"><TaskFilter tasks={recordedTasks(bootstrap)} value={taskScope} disabled={busy} onChange={(value) => {
             setTaskScope(value); setPage(1); setBuilder(false); setEvaluationSelection([]); setRunPage(null); setRuns([]);
             setSelection(initialSelection()); setPreview(null);
           }} labelPrefix="数据" />

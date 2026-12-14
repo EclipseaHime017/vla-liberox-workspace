@@ -31,6 +31,8 @@ python envs/setup.py --role train --family pi05           # 执行
 | `dev` | 开发与测试 | vla-liberox | VLA-Adapter、LIBERO-X | 无 | 构建 |
 | `studio` | 平台机：仿真、采集、接管、网页 | vla-liberox（`--family pi05` 另加 pi05） | VLA-Adapter、LIBERO-X（+OpenPI） | 所选家族的基模 | 构建 |
 | `teleop` | 接管设备，附加到 studio | vla-liberox + FACTR 隔离运行时 | FACTR | 无 | — |
+| `robot` | 真机采集，附加到 studio | vla-liberox | 无 | 无 | — |
+| `robot-server` | 真机控制机（NUC） | franka-control | 无 | 无 | 否 |
 | `reward-rynnvalue` | RynnValue 轨迹评价 | rynnvalue-reward | RynnValue | RynnValue-4B | 否 |
 | `reward-robometer` | Robometer 评价 | robometer-reward | Robometer | Robometer-4B-LIBERO | 否 |
 | `train` | 训练服务器 | 所选家族的环境 | 所选家族的上游 | 所选家族的基模 | 否 |
@@ -57,7 +59,7 @@ python envs/setup.py --role train --role eval --family pi05
 - `clone`：把上游克隆到 `third_party/<目录>/` 并检出锁定 commit。已有检出只核对 commit，不一致时停止，不会重置你的修改。
 - `patch`：校验补丁哈希后应用一次（VLA-Adapter）；
 - 安装 `envs/layers/*.txt` 中的依赖层；
-- vla-liberox、pi05 用 `pip install --no-deps -e .` 安装本仓库，并用 `python -I` 核对 `core/sim/rewards/train/cluster/studio` 六个包都从本仓库导入；rynnvalue-reward、robometer-reward 不安装本仓库（`repository: from-root`），在仓库根目录下核对；
+- vla-liberox、pi05 用 `pip install --no-deps -e .` 安装本仓库，并用 `python -I` 核对 `core/sim/rewards/train/cluster/studio` 六个包都从本仓库导入；rynnvalue-reward、robometer-reward、franka-control 不安装本仓库（`repository: from-root`），在仓库根目录下核对；
 - vla-liberox 最后安装 CUDA 12.8 的 PyTorch（支持 RTX 50 系列，需要匹配的驱动），并固定 `numpy==1.26.4`；
 - 下载或转换权重：π₀.₅ 由 `python -m train prepare-pi05` 转换（首次下载约 12 GiB，另生成约 7 GiB，占用较多内存）；RynnValue 和 Robometer 用 `hf download` 下载锁定的 revision；VLA-Adapter 在首次加载时下载到 `models/`。
 
@@ -65,6 +67,7 @@ python envs/setup.py --role train --role eval --family pi05
 | --- | --- |
 | `envs/layers/sim.txt` | 平台仿真（MuJoCo、robosuite 等，按 VLA-Adapter 已装依赖固定） |
 | `envs/layers/studio.txt` | 后端（FastAPI、uvicorn） |
+| `envs/layers/robot.txt` | 真机相机（RealSense） |
 | `envs/layers/vla.txt` | VLA-Adapter 训练与推理、TensorBoard、W&B |
 | `envs/layers/eval.txt` | 无头评测需要的仿真依赖，装进模型环境 |
 | `envs/layers/test.txt` | pytest |

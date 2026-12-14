@@ -19,6 +19,9 @@ async def bootstrap(request: Request):
     offline = getattr(request.app.state, "offline_job_service", None)
     if offline is not None:
         payload["evaluation_capabilities"] = await run_in_threadpool(offline.evaluator_capabilities)
+    robot = getattr(request.app.state, "robot_service", None)
+    # Separate from the simulation catalog: these tasks have recordings but no scene to simulate.
+    payload["robot_task_catalog"] = [] if robot is None else await run_in_threadpool(robot.tasks)
     return payload
 
 @router.get("/sessions")

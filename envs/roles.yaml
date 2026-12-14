@@ -23,6 +23,7 @@ environments:
   pi05: {python: "3.11"}                # π₀.₅ family: training, export, evaluation, serving
   rynnvalue-reward: {python: "3.10", repository: from-root}
   robometer-reward: {python: "3.10", repository: from-root}
+  franka-control: {python: "3.10", repository: from-root}     # control machine beside the arm
 
 units:
   vla-adapter:                          # the vla-liberox base: VLA-Adapter and its dependency set
@@ -90,6 +91,17 @@ units:
       - manual: "install ROS 2 Jazzy and Pinocchio for the system Python (not into vla-liberox)"
       - clone: factr
       - run: [-m, studio, setup-factr]                 # builds third_party/factr-runtime, checks sources
+  robot-cameras:
+    environment: vla-liberox
+    steps:
+      - pip: [-r, envs/layers/robot.txt]
+      - manual: "install the librealsense udev rules if the cameras need root access"
+  franka-server:                        # motion server: NumPy, PyYAML and franky only
+    environment: franka-control
+    steps:
+      - pip: [numpy==1.26.4, pyyaml]
+      - run: [-m, studio.robot.server, --help]
+      - manual: "install a real-time kernel and the franky wheel of your Panda system version (docs/robot.md)"
   pi05:
     environment: pi05
     steps:
@@ -154,6 +166,12 @@ roles:
   teleop:
     summary: 接管设备（附加到 studio）：SpaceMouse 与 FACTR
     units: [spacemouse, factr]
+  robot:
+    summary: 真机采集（附加到 studio）：RealSense 相机与 SpaceMouse
+    units: [spacemouse, robot-cameras]
+  robot-server:
+    summary: 真机控制机（NUC）：Franka 控制服务
+    units: [franka-server]
   reward-rynnvalue:
     summary: RynnValue 轨迹评价
     units: [rynnvalue, rynnvalue-weights]

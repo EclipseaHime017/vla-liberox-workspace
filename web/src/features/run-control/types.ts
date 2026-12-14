@@ -21,6 +21,8 @@ export type TaskInfo = {
   scene_level?: string;
   available?: boolean;
   unavailable_reason?: string;
+  /** Real-robot tasks have recordings but no scene to simulate. */
+  platform?: "real";
   init_state_count: number;
   init_state_index_min: number;
   init_state_index_max: number;
@@ -85,6 +87,7 @@ export type Bootstrap = {
   policy_catalog: PolicyInfo[];
   task: TaskInfo;
   task_catalog: TaskInfo[];
+  robot_task_catalog?: TaskInfo[];
   capabilities: { model_switching: boolean; task_switching: boolean };
   evaluation_capabilities?: Record<"rynnvalue" | "robometer", {
     available: boolean; reason: string | null;
@@ -114,6 +117,7 @@ export type PolicyBranchDraft = {
 
 export type Session = {
   id: string; kind: "original" | "branch"; task_id: string | null; level: string | null;
+  platform?: "sim" | "real"; human_action_count?: number;
   role?: "original" | "branch";
   can_promote?: boolean;
   task_name: string | null; task: string | null; parent_session_id: string | null;
