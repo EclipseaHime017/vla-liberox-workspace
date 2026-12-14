@@ -24,7 +24,7 @@ from studio.robot.observation import policy_observation
 from studio.robot.recorder import RobotRecorder
 from studio.robot.server import ArmController, RobotServer
 from studio.robot.session import RobotSessionService
-from studio.robot.tasks import load_real_tasks
+from studio.robot.tasks import add_real_task, load_real_tasks, remove_real_task
 from studio.services.training_dataset_service import TrainingDatasetService
 from studio.workers.simulation_worker import SimulationManager
 from test_replay import _stats
@@ -256,10 +256,11 @@ def platform(tmp_path):
         compatibility_sha256=None, content_sha256="a" * 64, resolve_open_loop_steps=lambda value: value or 5)
     manager.controller_status = lambda name="spacemouse": manager.controller.status()
     labels = {}
-    tasks = {"REAL::cube": {**next(iter(load_real_tasks().values())), "task_id": "REAL::cube",
-                            "task_name": "real_cube", "prompt": "put the cube away"}}
+    tasks_file = tmp_path / "local" / "real_robot.yaml"
+    tasks_file.parent.mkdir()
+    tasks_file.write_text("schema_version: 1\ntasks: [{task_id: 'REAL::cube', label: 方块, prompt: put the cube away}]\n")
     robot = RobotSessionService(manager, datasets=SimpleNamespace(set_test=labels.__setitem__),
-                                load_config=lambda: config, load_tasks=lambda: tasks,
+                                load_config=lambda: config, tasks_file=tasks_file,
                                 client_factory=lambda value: RobotClient(value, *server.address))
     yield SimpleNamespace(robot=robot, manager=manager, server=server, labels=labels, output=output)
     robot.close()
@@ -376,12 +377,77 @@ def test_a_session_needs_the_takeover_device_and_a_known_task(platform):
     assert not list(platform.output.rglob("run.json"))
 
 
-def test_real_task_file_is_strict(tmp_path):
-    assert all(task["platform"] == "real" for task in load_real_tasks().values())
-    path = tmp_path / "tasks.yaml"
-    path.write_text("schema_version: 1\ntasks: [{task_id: 'LEVEL1::x', label: a, prompt: b}]\n")
-    with pytest.raises(ValueError, match="REAL::"):
-        load_real_tasks(path)
+def test_tasks_are_defined_from_a_prompt(tmp_path):
+    path = tmp_path / "local" / "tasks.yaml"
+    assert load_real_tasks(path) == {}
+    assert add_real_task("  Pick up the\n red cube. ", path=path) == "REAL::pick_up_the_red_cube"
+    assert add_real_task("pick up the red cube.", "左侧起点", path) == "REAL::pick_up_the_red_cube_2"
+    chinese = add_real_task("把方块放进碗里", path=path)
+    assert chinese.startswith("REAL::task_")
+    long = add_real_task("a" * 59 + " b" * 70, path=path)
+    assert long == "REAL::" + "a" * 59
+    tasks = load_real_tasks(path)
+    assert [(task["family_label"], task["prompt"]) for task in tasks.values()][:3] == [
+        ("Pick up the red cube.", "Pick up the red cube."), ("左侧起点", "pick up the red cube."),
+        ("把方块放进碗里", "把方块放进碗里")]
+    assert tasks[long]["family_label"] == "a" * 59 + " b" * 10 and tasks[long]["platform"] == "real"
+    with pytest.raises(ValueError, match="已有名为"):  # the shortened default name counts too
+        add_real_task("a" * 59 + " b" * 60, path=path)
+    for prompt, label, message in (("  ", "", "请填写"), ("x", "左侧起点", "已有名为"), ("x" * 201, "", "最多 200"),
+                                   ("x", "y" * 81, "最多 80")):
+        with pytest.raises(ValueError, match=message):
+            add_real_task(prompt, label, path)
+    remove_real_task(chinese, path)
+    assert list(load_real_tasks(path)) == [key for key in tasks if key != chinese]
+    with pytest.raises(ValueError, match="没有这个"):
+        remove_real_task(chinese, path)
+
+
+def test_a_task_id_is_never_reused_for_another_prompt(tmp_path):
+    path, recorded = tmp_path / "tasks.yaml", {"REAL::open_the_drawer": {"open the drawer"}}
+    assert add_real_task("Open the drawer!", path=path, recorded=recorded) == "REAL::open_the_drawer_2"
+    # The same prompt finds its recordings again, for example after the file was lost.
+    assert add_real_task("open the drawer", path=path, recorded=recorded) == "REAL::open_the_drawer"
+
+
+@pytest.mark.parametrize("content, message", [
+    ("schema_version: 1\ntasks: [{task_id: 'LEVEL1::x', label: a, prompt: b}]\n", "REAL::"),
+    ("schema_version: 1\ntasks:\n  - task_id: REAL::a\n   label: x\n", "无法解析，第 4 行"),
+    ("schema_version: 1\ntasks: 3\n", "tasks 列表"),
+    ("schema_version: 1\ntasks: [{task_id: 'REAL::a', prompt: b}]\n", "label"),
+])
+def test_a_broken_task_file_is_reported_and_never_overwritten(platform, content, message):
+    path = platform.robot.tasks_file
+    path.write_text(content)
+    assert platform.robot.tasks() == []  # the rest of the platform still starts
+    for action in (platform.robot.task_list, lambda: platform.robot.create_task("open the drawer")):
+        with pytest.raises(ValueError, match=message):
+            action()
+    assert path.read_text() == content
+
+
+def test_api_defines_tasks_and_keeps_those_with_recordings(platform):
+    app = FastAPI()
+    app.state.robot_service = platform.robot
+    app.include_router(robot_api.router)
+    with TestClient(app) as client:
+        assert client.get("/api/robot/tasks").json() == [
+            {"task_id": "REAL::cube", "label": "方块", "prompt": "put the cube away", "recordings": 0}]
+        answer = client.post("/api/robot/tasks", json={"prompt": "open the drawer", "label": "开抽屉"})
+        assert answer.status_code == 201 and [task["label"] for task in answer.json()] == ["方块", "开抽屉"]
+        assert "REAL::open_the_drawer" in [task["task_id"] for task in platform.robot.tasks()]
+        assert client.post("/api/robot/tasks", json={"prompt": "close it", "label": "开抽屉"}).status_code == 422
+        assert client.post("/api/robot/tasks", json={"prompt": "close it", "task_id": "REAL::x"}).status_code == 422
+
+        platform.robot.connect()
+        session = platform.manager.sessions[platform.robot.start(**REQUEST)["id"]]
+        refused = client.delete("/api/robot/tasks/REAL::cube")
+        assert refused.status_code == 409 and "1 条记录" in refused.json()["detail"]["message"]
+        wait_for(lambda: session.status == "READY")
+        platform.robot.finish("stopped")
+        wait_for(lambda: session.status == "COMPLETED")
+        assert client.get("/api/robot/tasks").json()[0]["recordings"] == 1
+        assert [task["task_id"] for task in client.delete("/api/robot/tasks/REAL%3A%3Aopen_the_drawer").json()] == ["REAL::cube"]
 
 
 def test_api_runs_one_episode_with_explicit_operator_decisions(platform):

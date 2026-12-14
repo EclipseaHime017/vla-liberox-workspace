@@ -23,6 +23,8 @@
 /configs/cluster/local/
 # Robot addresses and camera serial numbers of this machine.
 /configs/devices/local/
+# Real-robot tasks defined in the platform.
+/configs/tasks/local/
 
 # Local development notes and one-off experiment tooling stay on each machine.
 /logs/

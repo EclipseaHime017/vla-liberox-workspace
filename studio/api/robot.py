@@ -21,6 +21,11 @@ class RobotCheckRequest(StrictModel):
     part: Literal["arm", "cameras"]
 
 
+class RobotTaskRequest(StrictModel):
+    prompt: StrictStr = Field(min_length=1)
+    label: StrictStr = ""
+
+
 class RobotSessionRequest(StrictModel):
     task_id: StrictStr = Field(min_length=1)
     policy_id: StrictStr = Field(min_length=1)
@@ -70,6 +75,22 @@ async def operate(body: RobotOperationRequest, request: Request):
 async def check(body: RobotCheckRequest, request: Request):
     """Read-only test of one link; the robot must not be connected."""
     return await _call(service(request).check, body.part)
+
+
+@router.get("/tasks")
+async def tasks(request: Request):
+    return await _call(service(request).task_list)
+
+
+@router.post("/tasks", status_code=201)
+async def create_task(body: RobotTaskRequest, request: Request):
+    """Define a task from a prompt; every answer is the new list."""
+    return await _call(service(request).create_task, **body.model_dump())
+
+
+@router.delete("/tasks/{task_id}")
+async def delete_task(task_id: str, request: Request):
+    return await _call(service(request).delete_task, task_id)
 
 
 @router.post("/session", status_code=201)

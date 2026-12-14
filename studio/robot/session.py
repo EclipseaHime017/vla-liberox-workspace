@@ -22,7 +22,7 @@ from studio.robot.config import CAMERAS, RobotConfig, load_robot_config
 from studio.robot.control import Requests, SpaceMouseOperator, run_shared_control
 from studio.robot.observation import policy_observation
 from studio.robot.recorder import RobotRecorder
-from studio.robot.tasks import load_real_tasks
+from studio.robot.tasks import TASKS, add_real_task, load_real_tasks, remove_real_task
 from studio.storage.files import atomic_write_json, safe_artifacts
 
 LOGGER = logging.getLogger(__name__)
@@ -32,9 +32,9 @@ class RobotSessionService:
     """One robot, one operator. Runs share the manager's records, policy and GPU lease."""
 
     def __init__(self, manager, *, datasets=None, load_config: Callable[[], RobotConfig] = load_robot_config,
-                 load_tasks: Callable[[], dict] = load_real_tasks, client_factory=RobotClient, camera_factory=CameraPair):
+                 tasks_file: Path = TASKS, client_factory=RobotClient, camera_factory=CameraPair):
         self.manager, self.datasets = manager, datasets
-        self.load_config, self.load_tasks = load_config, load_tasks
+        self.load_config, self.tasks_file = load_config, tasks_file
         self.client_factory, self.camera_factory = client_factory, camera_factory
         self.lock = threading.RLock()
         self.config: RobotConfig | None = None
@@ -48,12 +48,42 @@ class RobotSessionService:
         self.preview: tuple[bytes | None, int] = (None, 0)
         self._preview_stop: threading.Event | None = None
 
+    # Tasks ----------------------------------------------------------------------------------
+
     def tasks(self) -> list[dict[str, Any]]:
+        """For the task selectors, which stay usable when the file is broken; ``task_list`` reports the reason."""
         try:
-            return list(self.load_tasks().values())
-        except (OSError, ValueError, KeyError, TypeError) as exc:
+            return list(load_real_tasks(self.tasks_file).values())
+        except (OSError, ValueError) as exc:
             LOGGER.warning("Real-robot tasks are unavailable: %s", exc)
             return []
+
+    def _recordings(self) -> dict[str, list[str]]:
+        """The prompt of every real recording, by task ID."""
+        prompts: dict[str, list[str]] = {}
+        for run in self.manager.list_sessions():
+            if run.get("platform") == "real":
+                prompts.setdefault(str(run.get("task_id")), []).append(str(run.get("task")))
+        return prompts
+
+    def task_list(self) -> list[dict[str, Any]]:
+        recordings = self._recordings()
+        return [{"task_id": task["task_id"], "label": task["family_label"], "prompt": task["prompt"],
+                 "recordings": len(recordings.get(task["task_id"], ()))}
+                for task in load_real_tasks(self.tasks_file).values()]
+
+    def create_task(self, prompt: str, label: str = "") -> list[dict[str, Any]]:
+        with self.lock:
+            add_real_task(prompt, label, self.tasks_file,
+                          {task_id: set(prompts) for task_id, prompts in self._recordings().items()})
+        return self.task_list()
+
+    def delete_task(self, task_id: str) -> list[dict[str, Any]]:
+        with self.lock:
+            if count := len(self._recordings().get(task_id, ())):
+                raise ConflictError(f"这个任务已有 {count} 条记录，不能删除", code="TASK_HAS_RECORDINGS")
+            remove_real_task(task_id, self.tasks_file)
+        return self.task_list()
 
     # Connection -----------------------------------------------------------------------------
 
@@ -197,7 +227,7 @@ class RobotSessionService:
             if state.get("fault") or state.get("homing"):
                 raise ConflictError(state.get("reason") or "机械臂尚未就绪", code="ROBOT_NOT_READY")
             self.cameras.latest()
-            tasks = self.load_tasks()
+            tasks = load_real_tasks(self.tasks_file)
             if task_id not in tasks:
                 raise ValueError(f"Unknown real-robot task: {task_id}")
             controller = manager._controller_service("spacemouse")

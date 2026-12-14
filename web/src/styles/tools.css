@@ -6,7 +6,7 @@
 .tool-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; padding: 18px; }
 .tool-form > .task-hierarchy { grid-column: 1 / -1; }
 .tool-form label { min-width: 0; display: grid; gap: 7px; color: var(--muted); font-size: 14px; }
-.tool-form input, .tool-form select { width: 100%; min-width: 0; border: 1px solid var(--line-strong); border-radius: 10px; padding: 10px 12px; color: var(--text); background: #fff; }
+.tool-form input, .tool-form select, .tool-form textarea { width: 100%; min-width: 0; border: 1px solid var(--line-strong); border-radius: 10px; padding: 10px 12px; color: var(--text); background: #fff; }
 .tool-actions { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 0 18px 18px; }
 .tool-actions p, .tool-result-body > p { font-size: 13px; line-height: 1.55; }
 .tool-actions button { flex-shrink: 0; }
@@ -48,10 +48,13 @@
 .return-legend i { display: inline-block; width: 14px; height: 8px; margin-right: 6px; vertical-align: middle; border-radius: 2px; }
 .return-legend i.dotted, .return-legend i.dashed { height: 0; border-top: 2px dotted; border-radius: 0; background: none; }
 .return-legend i.dashed { border-top-style: dashed; }
+.tool-form.robot-task-form { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; }
+.robot-task-form textarea { resize: vertical; font: inherit; line-height: 1.5; }
+.robot-task-prompt { min-width: 180px; overflow-wrap: anywhere; }
 .robot-check ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; }
 .robot-check li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 4px 12px; font-size: 14px; }
 .robot-check li p { grid-column: 2; margin: 0; color: var(--muted); font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
 .robot-check img { grid-column: 2; display: block; width: 256px; max-width: 100%; margin-top: 4px; border-radius: 11px; background: #000; }
 .robot-check .views { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 1000px) { .tool-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tool-plots, .return-replay { grid-template-columns: 1fr; } }
-@media (max-width: 600px) { .tool-form, .robot-check .views { grid-template-columns: 1fr; } .tool-actions { align-items: stretch; flex-direction: column; } }
+@media (max-width: 600px) { .tool-form, .tool-form.robot-task-form, .robot-check .views { grid-template-columns: 1fr; } .tool-actions { align-items: stretch; flex-direction: column; } }

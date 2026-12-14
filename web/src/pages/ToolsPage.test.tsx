@@ -10,8 +10,9 @@ const mocks = vi.hoisted(() => ({
   getReturnDefaults: vi.fn(), listReturnDistributions: vi.fn(), getReturnDistribution: vi.fn(),
   startReturnDistribution: vi.fn(), stopReturnDistribution: vi.fn(), deleteReturnDistribution: vi.fn(),
   getReturnData: vi.fn(), checkRobot: vi.fn(),
+  listRobotTasks: vi.fn(), createRobotTask: vi.fn(), deleteRobotTask: vi.fn(),
 }));
-vi.mock("../features/robot/api", () => ({ checkRobot: mocks.checkRobot }));
+vi.mock("../features/robot/api", () => mocks);
 vi.mock("../features/run-control/api", () => ({ getBootstrap: mocks.getBootstrap, listTrainingDatasets: mocks.listTrainingDatasets }));
 vi.mock("../features/tools/api", () => mocks);
 vi.mock("../features/training/JobMonitor", () => ({
@@ -315,5 +316,48 @@ describe("critic diagnostic tools", () => {
     fireEvent.click(within(arm).getByRole("button", { name: "开始测试" }));
     expect((await within(arm).findByRole("alert")).textContent).toContain("请先断开");
     expect(mocks.checkRobot.mock.calls).toEqual([["cameras"], ["arm"]]);
+  });
+
+  it("defines a real-robot task from a prompt and only deletes tasks without recordings", async () => {
+    const cube = { task_id: "REAL::cube", label: "方块", prompt: "put the cube away", recordings: 3 };
+    const drawer = { task_id: "REAL::open_the_drawer", label: "open the drawer", prompt: "open the drawer", recordings: 0 };
+    mocks.listRobotTasks.mockResolvedValue([cube]);
+    mocks.createRobotTask.mockRejectedValueOnce(new Error("已有名为「方块」的任务，请换一个名称")).mockResolvedValue([cube, drawer]);
+    mocks.deleteRobotTask.mockResolvedValue([cube]);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    render(<ToolsPage />);
+    fireEvent.click(screen.getByRole("button", { name: "真机任务" }));
+    const list = screen.getByRole("region", { name: "真机任务列表" });
+    expect((await within(list).findByRole("button", { name: "删除" }) as HTMLButtonElement).disabled).toBe(true);
+    const create = screen.getByRole("button", { name: "创建任务" }) as HTMLButtonElement;
+    const prompt = screen.getByLabelText("提示词") as HTMLTextAreaElement;
+    expect(create.disabled).toBe(true);
+    fireEvent.change(prompt, { target: { value: "打开抽屉" } });
+    expect(screen.getByText(/建议填写英文提示词/)).toBeTruthy();
+    fireEvent.change(prompt, { target: { value: "open the drawer" } });
+    expect(screen.queryByText(/建议填写英文提示词/)).toBeNull();
+    fireEvent.change(screen.getByLabelText("名称（可选）"), { target: { value: "方块" } });
+    fireEvent.click(create);
+    expect((await screen.findByRole("alert")).textContent).toContain("已有名为");
+    expect(prompt.value).toBe("open the drawer");
+    fireEvent.change(screen.getByLabelText("名称（可选）"), { target: { value: "" } });
+    fireEvent.click(create);
+    await within(list).findByText("REAL::open_the_drawer");
+    expect(mocks.createRobotTask).toHaveBeenLastCalledWith("open the drawer", "");
+    expect(prompt.value).toBe("");
+    const remove = within(list).getAllByRole("button", { name: "删除" })[1];
+    fireEvent.click(remove);
+    expect(mocks.deleteRobotTask).not.toHaveBeenCalled();
+    confirm.mockReturnValue(true);
+    fireEvent.click(remove);
+    await waitFor(() => expect(within(list).queryByText("REAL::open_the_drawer")).toBeNull());
+    expect(mocks.deleteRobotTask).toHaveBeenCalledExactlyOnceWith("REAL::open_the_drawer");
+  });
+
+  it("shows why the real-robot task file cannot be read", async () => {
+    mocks.listRobotTasks.mockRejectedValue(new Error("真机任务文件无法解析"));
+    render(<ToolsPage />);
+    fireEvent.click(screen.getByRole("button", { name: "真机任务" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("真机任务文件无法解析");
   });
 });

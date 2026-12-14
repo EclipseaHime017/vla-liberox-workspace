@@ -163,13 +163,14 @@ export function RobotPage() {
           {!active && <div className="robot-form">
             <label>任务<select value={taskId} onChange={(event) => setTaskId(event.target.value)}>
               {!tasks.length && <option value="">没有真机任务</option>}
-              {tasks.map((task) => <option key={task.task_id} value={task.task_id}>{task.family_label}：{task.prompt}</option>)}
+              {tasks.map((task) => <option key={task.task_id} value={task.task_id}>{task.family_label === task.prompt ? task.prompt : `${task.family_label}：${task.prompt}`}</option>)}
             </select></label>
             <label>模型<PolicySelector policies={policies} value={policyId} disabled={busy} onChange={(id) => choosePolicy(id, policies)} /></label>
             <label>步数上限<input type="number" min={1} max={10000} value={maxSteps} onChange={(event) => setMaxSteps(Number(event.target.value))} /></label>
             <label>每次推理执行步数<input type="number" min={1} max={maxOpenLoop} value={openLoopSteps} onChange={(event) => setOpenLoopSteps(Number(event.target.value))} /></label>
             <button className="primary" disabled={!ready} onClick={() => void run(() => startRobotSession({
               task_id: taskId, policy_id: policyId, max_steps: maxSteps, open_loop_steps: openLoopSteps }))}>准备回合</button>
+            {bootstrap && !tasks.length && <p className="hint">请先在「工具」→「真机任务」中新建任务。</p>}
             {status?.connected && !mouseReady && <p className="hint">先校准 SpaceMouse：没有接管设备时不能启动。</p>}
           </div>}
           {session?.status === "LOADING" && <button onClick={() => finish("stopped")} disabled={busy}>取消</button>}
