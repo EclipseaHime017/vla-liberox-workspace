@@ -240,6 +240,13 @@ class SpaceMouseControllerService:
             self._state = "ARMED"
             self._message = "SpaceMouse 接管中"
 
+    def engage(self, session_id: str, gripper: float) -> None:
+        """Start a takeover within an armed session: no leftover motion, gripper as it is."""
+        with self._lock:
+            if self._state != "ARMED" or self._armed_session_id != session_id or self._input is None:
+                raise RuntimeError("SpaceMouse is not armed for this session")
+            self._input.reset_for_arm(gripper=gripper)
+
     def disarm(self, session_id: str) -> None:
         with self._lock:
             if self._armed_session_id != session_id:

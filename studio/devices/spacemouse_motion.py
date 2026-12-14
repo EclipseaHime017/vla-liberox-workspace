@@ -15,6 +15,26 @@ def validate_control_frame(frame: str) -> str:
     return frame
 
 
+def tool_command_to_world(command, tool_rotation, scale) -> tuple[np.ndarray, bool]:
+    """Turn a normalized tool-frame command into the normalized world-frame action.
+
+    ``tool_rotation`` is the Panda grip_site orientation in the world; ``scale`` holds the six
+    physical sizes of one action unit. The flag tells whether a group had to be scaled down.
+    """
+    command = np.asarray(command, dtype=np.float64)
+    operator_to_world = np.asarray(tool_rotation) @ _PANDA_INPUT_TO_TOOL
+    physical = command[:6] * scale
+    world = np.r_[operator_to_world @ physical[:3], operator_to_world @ physical[3:]] / scale
+    # Rotating a diagonal normalized input can exceed a world-axis limit.
+    # Scale each whole group down uniformly to preserve its direction.
+    limited = False
+    for group in (world[:3], world[3:]):
+        limit = max(1., float(np.abs(group).max()))
+        limited |= limit > 1.
+        group /= limit
+    return np.r_[world, command[6]].astype(np.float32), limited
+
+
 class SpaceMouseActionMapper:
     """Convert local tool increments to the environment's normalized world OSC.
 
@@ -60,13 +80,5 @@ class SpaceMouseActionMapper:
         rotation = np.asarray(self.robot.sim.data.get_site_xmat(self.eef_name)).reshape(3, 3)
         if not np.isfinite(rotation).all():
             raise ValueError("Invalid tool orientation")
-        operator_to_world = rotation @ _PANDA_INPUT_TO_TOOL
-        physical = command[:6] * self.scale
-        world = np.r_[operator_to_world @ physical[:3], operator_to_world @ physical[3:]] / self.scale
-        # Rotating a diagonal normalized input can exceed a world-axis limit.
-        # Scale each whole group down uniformly to preserve its direction.
-        for group in (world[:3], world[3:]):
-            limit = max(1., float(np.abs(group).max()))
-            self.limited |= limit > 1.
-            group /= limit
-        return np.r_[world, command[6]].astype(np.float32)
+        action, self.limited = tool_command_to_world(command, rotation, self.scale)
+        return action

@@ -1,0 +1,7 @@
+# Real-robot tasks: an ID (REAL::...), a display name and the prompt given to the policy.
+# They need no BDDL or initial states and never appear in simulation or batch tests.
+schema_version: 1
+tasks:
+  - task_id: REAL::pick_and_place
+    label: 真机 · 抓取放置
+    prompt: pick up the object and place it in the bowl

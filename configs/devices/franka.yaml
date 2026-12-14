@@ -1,0 +1,86 @@
+# Franka Panda data collection (docs/robot.md). Machine-specific values (robot address, camera
+# serial numbers) belong in configs/devices/local/franka.yaml, which is not versioned and is
+# merged over this file.
+schema_version: 1
+driver: franka  # franka | mock (no hardware; recordings are labelled as tests)
+
+# The control machine: real-time kernel, wired directly to the arm.
+server:
+  host: null   # control machine address, as seen from the platform
+  port: 18650
+  token: null  # shared secret of this pair of machines; required for the real arm
+  robot_ip: null  # Panda control box, as seen from the control machine
+
+control:
+  hz: 20
+  # One normalized action unit, identical to simulation OSC_POSE: metres / radians per step.
+  translation_scale: 0.05
+  rotation_scale: 0.5
+
+# Enforced on the control machine for every command, whoever sent it.
+limits:
+  translation_step: 0.015  # m per step: 0.3 m/s at 20 Hz
+  rotation_step: 0.05      # rad per step: 1.0 rad/s at 20 Hz
+  # Largest distance between the commanded and the measured pose (contact, lag).
+  translation_lead: 0.04   # m
+  rotation_lead: 0.20      # rad
+  # End-effector box in the robot base frame (m). Set it for your table before moving the arm.
+  workspace_min: [0.25, -0.40, 0.02]
+  workspace_max: [0.70, 0.40, 0.60]
+  watchdog_ms: 200  # without a new command the arm stays at its current target
+
+# Trajectory generation limits. Panda (FER) maxima: 1.7 m/s, 2.5 rad/s, 13 m/s², 25 rad/s²,
+# 6500 m/s³, 12500 rad/s³, elbow 2.175 rad/s, 10 rad/s², 5000 rad/s³.
+dynamics:
+  translation: {velocity: 0.5, acceleration: 2.0, jerk: 200.0}
+  rotation: {velocity: 1.5, acceleration: 5.0, jerk: 500.0}
+  elbow: {velocity: 1.0, acceleration: 3.0, jerk: 300.0}
+
+home:
+  joints: [0.0, -0.161, 0.0, -2.445, 0.0, 2.227, 0.785]  # LIBERO-X start posture
+  relative_speed: 0.1
+
+gripper:
+  open_width: 0.08  # m
+  speed: 0.1        # m/s
+  force: 20.0       # N
+
+# Measured pose (Franka O_T_EE) to the policy's proprioception. With the same joints the
+# orientation equals simulation; the position differs by the simulated base and tool point.
+proprioception:
+  base_position: [-0.66, 0.0, 0.912]
+  tool_offset: [0.0, 0.0, -0.007]  # in the end-effector frame
+
+takeover:
+  # SpaceMouse deflection (normalized, before gains) that takes control from the policy.
+  motion_threshold: 0.2
+  translation_gain: 0.3  # full deflection, in action units (1 = 5 cm per step)
+  rotation_gain: 0.1     # 1 = 0.5 rad per step
+
+# Each view is configured on its own. ``model`` must match the connected device, so swapped
+# cameras are refused; ``serial`` is only needed with several cameras of one model.
+# ``crop`` is [left, top, side] in pixels of the upright image (null: centred square) and
+# ``exposure`` a fixed exposure in microseconds (null: automatic).
+cameras:
+  resolution: 256   # square size stored and shown to the policy
+  max_age_ms: 150   # an older frame stops the episode instead of reaching the policy
+  agentview:        # third-person view
+    driver: realsense  # realsense | mock
+    model: D435
+    serial: null
+    width: 640
+    height: 480
+    fps: 30
+    rotate_180: false  # the camera is mounted upside down
+    crop: null
+    exposure: null
+  wrist:
+    driver: realsense
+    model: D405
+    serial: null
+    width: 640
+    height: 480
+    fps: 30
+    rotate_180: false
+    crop: null
+    exposure: null
