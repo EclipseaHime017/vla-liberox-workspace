@@ -9,8 +9,9 @@ const mocks = vi.hoisted(() => ({
   stopCriticDiagnostic: vi.fn(), deleteCriticDiagnostic: vi.fn(),
   getReturnDefaults: vi.fn(), listReturnDistributions: vi.fn(), getReturnDistribution: vi.fn(),
   startReturnDistribution: vi.fn(), stopReturnDistribution: vi.fn(), deleteReturnDistribution: vi.fn(),
-  getReturnData: vi.fn(),
+  getReturnData: vi.fn(), checkRobot: vi.fn(),
 }));
+vi.mock("../features/robot/api", () => ({ checkRobot: mocks.checkRobot }));
 vi.mock("../features/run-control/api", () => ({ getBootstrap: mocks.getBootstrap, listTrainingDatasets: mocks.listTrainingDatasets }));
 vi.mock("../features/tools/api", () => mocks);
 vi.mock("../features/training/JobMonitor", () => ({
@@ -290,5 +291,29 @@ describe("critic diagnostic tools", () => {
     fireEvent.timeUpdate(video);
     expect(status.textContent).toContain("2 / 2");
     expect(status.textContent).toContain("第 10 步");
+  });
+
+  it("tests the arm and the cameras separately and shows what each link reported", async () => {
+    mocks.checkRobot.mockImplementation(async (part: string) => {
+      if (part === "arm") throw new Error("「真机」页正在使用机械臂和相机，请先断开再测试");
+      return { part, simulated: false, ok: false, items: [
+        { name: "第三视角", level: "error", detail: "没有找到相机 D435；已连接：无" },
+        { name: "腕部", level: "ok", detail: "29.9 帧/秒", image: "data:image/jpeg;base64,AA==" },
+      ] };
+    });
+    render(<ToolsPage />);
+    fireEvent.click(screen.getByRole("button", { name: "真机测试" }));
+    expect(mocks.checkRobot).not.toHaveBeenCalled();
+    const arm = screen.getByRole("region", { name: "机械臂连接" });
+    const cameras = screen.getByRole("region", { name: "相机通信" });
+    fireEvent.click(within(cameras).getByRole("button", { name: "开始测试" }));
+    expect((within(arm).getByRole("button", { name: "开始测试" }) as HTMLButtonElement).disabled).toBe(true);
+    await within(cameras).findByText(/没有找到相机 D435/);
+    expect(within(cameras).getByText("未通过")).toBeTruthy();
+    expect(within(cameras).getByRole("img", { name: "腕部画面" })).toBeTruthy();
+    expect(within(cameras).queryByRole("img", { name: "第三视角画面" })).toBeNull();
+    fireEvent.click(within(arm).getByRole("button", { name: "开始测试" }));
+    expect((await within(arm).findByRole("alert")).textContent).toContain("请先断开");
+    expect(mocks.checkRobot.mock.calls).toEqual([["cameras"], ["arm"]]);
   });
 });

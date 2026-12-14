@@ -184,6 +184,7 @@ td code { font-size: 11px; }
 .badge-green { background: #eaf8ed; color: var(--green); }
 .badge-red { background: #fff0f1; color: var(--danger); }
 .badge-blue { background: #edf3ff; color: var(--blue); }
+.badge-orange { background: #fff6e0; color: #9a6700; }
 .dataset-overview { display: grid; grid-template-columns: 220px 1fr; padding: 24px; align-items: center; }
 .success-chart { display: grid; place-items: center; }
 .success-ring { --rate: 0deg; display: grid; place-content: center; width: 148px; height: 148px; border-radius: 50%; background: radial-gradient(circle at center, white 58%, transparent 59%), conic-gradient(var(--blue) var(--rate), #e5e5ea 0); }

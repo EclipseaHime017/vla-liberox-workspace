@@ -21,6 +21,11 @@ export type RobotStatus = {
 
 export type RobotSessionRequest = { task_id: string; policy_id: string; max_steps: number; open_loop_steps: number };
 export type RobotOutcome = "success" | "failure" | "stopped";
+export type RobotPart = "arm" | "cameras";
+export type RobotCheck = {
+  part: RobotPart; simulated: boolean; ok: boolean;
+  items: Array<{ name: string; level: "ok" | "warning" | "error"; detail: string; image?: string }>;
+};
 
 const root = "/api/robot";
 const post = <T = RobotStatus>(path: string, body?: unknown) => api<T>(`${root}${path}`, {
@@ -30,6 +35,7 @@ export const robotStream = `${root}/stream.mjpeg`;
 export const getRobot = () => api<RobotStatus>(root);
 export const connectRobot = () => post("/connect");
 export const disconnectRobot = () => post("/disconnect");
+export const checkRobot = (part: RobotPart) => post<RobotCheck>("/check", { part });
 export const operateRobot = (operation: "home" | "recover" | "disable") => post("/operate", { operation });
 export const startRobotSession = (body: RobotSessionRequest) => post<RobotSession>("/session", body);
 export const beginRobotSession = () => post("/session/begin");

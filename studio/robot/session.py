@@ -16,6 +16,7 @@ from sim.control import confirmed_success_step, success_confirm_steps
 from studio.domain.run import ACTIVE_STATES, SimulationSession, utc_now
 from studio.exceptions import ConflictError
 from studio.robot.cameras import CameraPair
+from studio.robot.checks import check_arm, check_cameras
 from studio.robot.client import RobotClient, RobotError
 from studio.robot.config import CAMERAS, RobotConfig, load_robot_config
 from studio.robot.control import Requests, SpaceMouseOperator, run_shared_control
@@ -139,6 +140,23 @@ class RobotSessionService:
             self._require_idle()
             self.robot_state = getattr(self._require_client(), operation)()
         return self.status()
+
+    def check(self, part: str) -> dict[str, Any]:
+        """Test the arm connection or the cameras without keeping them open or enabling motion."""
+        with self.lock:
+            if self.active or (self.client is not None and not self.client.closed):
+                raise ConflictError("「真机」页正在使用机械臂和相机，请先断开再测试", code="ROBOT_IN_USE")
+            self._disconnect()  # a lost arm connection still holds the cameras
+            config = self.load_config()
+            if part == "arm":
+                items, simulated = check_arm(config, self.client_factory), config.raw["driver"] == "mock"
+            elif part == "cameras":
+                items = check_cameras(config)
+                simulated = "mock" in [config.raw["cameras"][name]["driver"] for name in CAMERAS]
+            else:
+                raise ValueError(f"Unknown robot check: {part}")
+        return {"part": part, "simulated": simulated, "ok": all(item["level"] != "error" for item in items),
+                "items": items}
 
     def status(self) -> dict[str, Any]:
         with self.lock:

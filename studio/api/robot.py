@@ -17,6 +17,10 @@ class RobotOperationRequest(StrictModel):
     operation: Literal["home", "recover", "disable"]
 
 
+class RobotCheckRequest(StrictModel):
+    part: Literal["arm", "cameras"]
+
+
 class RobotSessionRequest(StrictModel):
     task_id: StrictStr = Field(min_length=1)
     policy_id: StrictStr = Field(min_length=1)
@@ -60,6 +64,12 @@ async def disconnect(request: Request):
 @router.post("/operate")
 async def operate(body: RobotOperationRequest, request: Request):
     return await _call(service(request).operate, body.operation)
+
+
+@router.post("/check")
+async def check(body: RobotCheckRequest, request: Request):
+    """Read-only test of one link; the robot must not be connected."""
+    return await _call(service(request).check, body.part)
 
 
 @router.post("/session", status_code=201)

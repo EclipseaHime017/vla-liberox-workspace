@@ -42,7 +42,10 @@ def find_realsense(devices: list[tuple[str, str]], settings: dict[str, Any]) -> 
 
 class RealSenseCamera:
     def __init__(self, settings: dict[str, Any]):
-        import pyrealsense2 as rs
+        try:
+            import pyrealsense2 as rs
+        except ImportError as exc:
+            raise RuntimeError("没有安装 RealSense 相机库，请运行 python envs/setup.py --role robot") from exc
 
         devices = [(device.get_info(rs.camera_info.name), device.get_info(rs.camera_info.serial_number))
                    for device in rs.context().query_devices()]
@@ -50,6 +53,9 @@ class RealSenseCamera:
         config.enable_device(find_realsense(devices, settings))
         config.enable_stream(rs.stream.color, settings["width"], settings["height"], rs.format.rgb8, settings["fps"])
         device = self.pipeline.start(config).get_device()
+        info = rs.camera_info
+        usb = device.get_info(info.usb_type_descriptor) if device.supports(info.usb_type_descriptor) else "未知"
+        self.description = f"{device.get_info(info.name)}，序列号 {device.get_info(info.serial_number)}，USB {usb}"
         # The colour image comes from an RGB sensor or, on the D405, from the stereo module.
         sensor = next(item for item in device.query_sensors()
                       if any(profile.stream_type() == rs.stream.color for profile in item.get_stream_profiles()))
@@ -72,6 +78,7 @@ class MockCamera:
     def __init__(self, settings: dict[str, Any]):
         self.settings, self.count = settings, 0
         self.tint = 1 if settings["model"] == "D405" else 0
+        self.description = f"模拟相机 {settings['model'] or ''}".strip()
 
     def read(self) -> np.ndarray:
         time.sleep(1 / self.settings["fps"])
