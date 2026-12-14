@@ -62,7 +62,10 @@ def _sim_state(env: Any) -> np.ndarray:
 
 @dataclass
 class TrajectoryRecorder:
-    """Records N actions together with the N+1 states that bound those transitions."""
+    """Records N actions together with the N+1 states that bound those transitions.
+
+    Simulation states are saved for exact replay; a real-robot recorder has none.
+    """
 
     control_hz: float = 20.0
     capture_images: bool = True
@@ -99,7 +102,7 @@ class TrajectoryRecorder:
             )
 
     def record_initial(self, env: Any, observation: dict[str, Any]) -> None:
-        if self.sim_states:
+        if self.eef_positions:
             raise RuntimeError("Initial trajectory state has already been recorded")
         self._append_state(env, observation)
 
@@ -113,7 +116,7 @@ class TrajectoryRecorder:
         done: bool,
         action_source: str,
     ) -> None:
-        if not self.sim_states:
+        if not self.eef_positions:
             raise RuntimeError("record_initial() must be called before recording a transition")
         self.raw_actions.append(_copy_vector(raw_action, (7,), "raw_action").astype(np.float32))
         self.env_actions.append(_copy_vector(env_action, (7,), "env_action").astype(np.float32))
@@ -179,7 +182,7 @@ class TrajectoryRecorder:
 
     @property
     def state_count(self) -> int:
-        return len(self.sim_states)
+        return len(self.eef_positions)
 
     @property
     def action_count(self) -> int:
@@ -191,10 +194,10 @@ class TrajectoryRecorder:
         if state_count == 0:
             raise ValueError("Cannot persist an empty trajectory")
         state_series = (
-            self.eef_positions,
             self.eef_quaternions,
             self.eef_axis_angles,
             self.gripper_qpos,
+            *((self.sim_states,) if self.sim_states else ()),
         )
         if any(len(series) != state_count for series in state_series):
             raise ValueError("Trajectory state arrays have inconsistent lengths")
@@ -233,7 +236,7 @@ class TrajectoryRecorder:
         return {
             "step": np.arange(self.state_count, dtype=np.int64),
             "time_seconds": np.arange(self.state_count, dtype=np.float64) / self.control_hz,
-            "sim_state": np.stack(self.sim_states, axis=0),
+            **({"sim_state": np.stack(self.sim_states, axis=0)} if self.sim_states else {}),
             "eef_position": np.stack(self.eef_positions, axis=0),
             "eef_quaternion": np.stack(self.eef_quaternions, axis=0),
             "eef_axis_angle": np.stack(self.eef_axis_angles, axis=0),
@@ -263,11 +266,11 @@ class TrajectoryRecorder:
         }
 
 
-def _validate_loaded_trajectory(trajectory: dict[str, np.ndarray]) -> None:
+def _validate_loaded_trajectory(trajectory: dict[str, np.ndarray], *, simulated: bool = True) -> None:
     required = {
         "step",
         "time_seconds",
-        "sim_state",
+        *({"sim_state"} if simulated else ()),
         "eef_position",
         "eef_quaternion",
         "eef_axis_angle",
@@ -281,8 +284,10 @@ def _validate_loaded_trajectory(trajectory: dict[str, np.ndarray]) -> None:
     missing = sorted(required - set(trajectory))
     if missing:
         raise ValueError(f"Trajectory is missing arrays: {missing}")
-    state_count = len(trajectory["sim_state"])
+    state_count = len(trajectory["time_seconds"])
     action_count = len(trajectory["env_action"])
+    if simulated and len(trajectory["sim_state"]) != state_count:
+        raise ValueError("Simulation states do not match the recorded time steps")
     if state_count != action_count + 1:
         raise ValueError(
             f"Invalid trajectory lengths: {state_count} states for {action_count} actions"
@@ -340,7 +345,7 @@ def load_trajectory(trajectory_path: Path) -> tuple[dict[str, np.ndarray], dict[
             f"Unsupported trajectory schema {metadata.get('schema_version')}; "
             f"supported={sorted(SUPPORTED_TRAJECTORY_SCHEMA_VERSIONS)}"
         )
-    _validate_loaded_trajectory(trajectory)
+    _validate_loaded_trajectory(trajectory, simulated=metadata.get("platform", "sim") != "real")
     return trajectory, metadata
 
 
@@ -383,7 +388,7 @@ def _write_csv(csv_path: Path, trajectory: dict[str, np.ndarray]) -> None:
         writer = csv.DictWriter(handle, fieldnames=fieldnames)
         writer.writeheader()
         action_count = len(trajectory["env_action"])
-        for index in range(len(trajectory["sim_state"])):
+        for index in range(len(trajectory["time_seconds"])):
             position = trajectory["eef_position"][index]
             axis_angle = trajectory["eef_axis_angle"][index]
             quaternion = trajectory["eef_quaternion"][index]

@@ -21,7 +21,8 @@ def continuation_public(run: dict) -> dict:
     valid = complete and int(run.get("action_count") or 0) > 0 and bool(run.get("trajectory"))
     role = "original" if promoted or run.get("kind") == "original" else "branch"
     return {**run, "role": role, "can_promote": valid and role == "branch",
-            "branchable": valid and role == "original"}
+            # A real episode cannot be rewound to an earlier state.
+            "branchable": valid and role == "original" and run.get("platform", "sim") != "real"}
 
 
 def promote_run(run: dict) -> dict:

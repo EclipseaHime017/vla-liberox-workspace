@@ -107,6 +107,8 @@ class TrainingDatasetService:
             return "incomplete", "failure", False, "轨迹没有动作"
         if run.get("kind") == "branch":
             source = "manual" if run.get("control_mode") == "manual" else "policy_requery"
+        elif run.get("platform") == "real" and int(run.get("human_action_count") or 0) > 0:
+            source = "manual"  # taken over inside one continuous robot episode
         else:
             source = "inference"
         trajectory = storage_path(str(run.get("trajectory") or ""))

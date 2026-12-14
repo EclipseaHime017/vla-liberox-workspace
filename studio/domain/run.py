@@ -105,6 +105,12 @@ class SimulationSession:
     controller_deadman_ms: int | None = None
     controller_calibration: dict[str, Any] | None = field(default=None, repr=False)
     controller_diagnostics: dict[str, Any] | None = field(default=None, repr=False)
+    # "real" records one continuous robot episode: control passes between the policy and the
+    # operator without restoring an earlier state, so such a run is never branched.
+    platform: str = "sim"
+    control_owner: str | None = None  # policy | human | hold, while a real run is active
+    human_action_count: int = 0
+    robot: dict[str, Any] | None = None
 
     @property
     def episode_dir(self) -> Path:
@@ -147,6 +153,10 @@ class SimulationSession:
             "source_trajectory": self.source_trajectory,
             "resume_step": self.resume_step,
             "control_mode": self.control_mode,
+            "platform": self.platform,
+            "control_owner": self.control_owner,
+            "human_action_count": self.human_action_count,
+            "robot": self.robot,
             "policy_id": self.policy_id,
             "policy_label": self.policy_label,
             "policy_family": self.policy_family,

@@ -387,6 +387,8 @@ class SimulationManager:
                     item.update(interrupted)
                     self.repository.upsert(item, directory)
                 task_id = item.get("task_id")
+                if item.get("platform") == "real":
+                    continue  # its task needs no BDDL, and a real episode is never branched
                 if task_id is not None:
                     try:
                         self._task_catalog_for(item).entry(str(task_id))
@@ -1117,6 +1119,8 @@ class SimulationManager:
             if control_mode != "manual" or controller_id == "factr":
                 raise ValueError("control_frame is only valid for SpaceMouse manual branches")
         parent = self.get_public(parent_id)
+        if parent.get("platform") == "real":
+            raise ValueError("真机记录不能回溯：接管只能在运行中进行")
         if not parent.get("branchable"):
             raise ValueError("Promote this completed branch to a mainline before continuing")
         if parent["status"] not in TERMINAL_STATES:
@@ -1411,6 +1415,9 @@ class SimulationManager:
                 "root_session_id": record.root_session_id,
                 "resume_step": record.resume_step,
                 "control_mode": record.control_mode,
+                "platform": record.platform,
+                **({"robot": record.robot, "human_action_count": record.human_action_count}
+                   if record.platform == "real" else {}),
                 "manual_source": record.manual_source,
                 "manual_control_frame": record.manual_control_frame,
                 "manual_requested_control_frame": record.manual_requested_control_frame,
@@ -1506,6 +1513,9 @@ class SimulationManager:
             "control_mode": summary.get(
                 "control_mode", manifest.get("control_mode", "policy")
             ),
+            "platform": manifest.get("platform", "sim"),
+            "robot": manifest.get("robot"),
+            "human_action_count": int(manifest.get("human_action_count", 0) or 0),
             "policy_id": manifest.get("policy_id") or "",
             "policy_label": manifest.get("policy_label"),
             "policy_family": recorded_policy_family(directory, manifest),
@@ -2332,7 +2342,7 @@ class SimulationManager:
 
     def frame_state(self, session_id: str, step: int) -> dict[str, Any]:
         trajectory, metadata = self._trajectory_for(session_id)
-        state_count = len(trajectory["sim_state"])
+        state_count = len(trajectory["time_seconds"])
         if not 0 <= step < state_count:
             raise IndexError(step)
         action_count = len(trajectory["raw_action"])
@@ -2352,6 +2362,8 @@ class SimulationManager:
 
     def render_frame(self, session_id: str, step: int) -> bytes:
         trajectory, metadata = self._trajectory_for(session_id)
+        if metadata.get("platform") == "real":
+            return self._recorded_frame(session_id, step)
         task_id = metadata.get("task_id") or self.catalog.resolve_id(
             metadata.get("level"), metadata.get("task_name")
         )
@@ -2391,6 +2403,22 @@ class SimulationManager:
             if not ok:
                 raise RuntimeError("JPEG encoding failed")
             return encoded.tobytes()
+
+    def _recorded_frame(self, session_id: str, step: int) -> bytes:
+        """A real run has no simulator state to render: show the camera frame it saved."""
+        from core.image_transforms import policy_view
+
+        path = Path(self.get_public(session_id)["trajectory"]).with_name("trajectory_observations.npz")
+        with np.load(path, allow_pickle=False) as observations:
+            frames = observations["agentview_image"]
+        if not 0 <= step < len(frames):
+            raise IndexError(step)
+        frame = policy_view(frames[step], "libero_raw", "flip_vertical")
+        ok, encoded = cv2.imencode(".jpg", cv2.cvtColor(frame, cv2.COLOR_RGB2BGR),
+                                   [cv2.IMWRITE_JPEG_QUALITY, self.ui_config.jpeg_quality])
+        if not ok:
+            raise RuntimeError("JPEG encoding failed")
+        return encoded.tobytes()
 
     def artifact_path(self, session_id: str, name: str) -> Path:
         if not name or Path(name).is_absolute() or ".." in Path(name).parts:

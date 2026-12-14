@@ -274,6 +274,7 @@ def discover_candidates(
                 source_type = (
                     "manual" if kind == "branch" and run.get("control_mode") == "manual"
                     else "policy_requery" if kind == "branch"
+                    else "manual" if run.get("platform") == "real" and int(run.get("human_action_count") or 0) > 0
                     else "inference"
                 )
                 root_id = str(

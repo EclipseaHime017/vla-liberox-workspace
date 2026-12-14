@@ -546,7 +546,12 @@ def _load_run(run_json: Path, config: LoadedConfig, *,
             native = codecs[policy_mask] == "libero_env_v1"
             expected_axes = raw_action[:, :6].copy()
             expected_axes[native] = np.clip(expected_axes[native], -1, 1)
-            if not np.allclose(expected_axes, executed[:, :6], rtol=0.0, atol=1e-5):
+            # A real robot's safety limits may shorten a step: env_action is what it executed.
+            limited = np.asarray(arrays.get("action_limited", np.zeros(recorded_action_count)), dtype=bool)
+            if limited.shape != (recorded_action_count,):
+                raise ValueError(f"Invalid action_limited shape {limited.shape}: {trajectory}")
+            unlimited = ~limited[policy_mask]
+            if not np.allclose(expected_axes[unlimited], executed[unlimited, :6], rtol=0.0, atol=1e-5):
                 raise ValueError(f"Policy action round-trip mismatch in OSC axes: {trajectory}")
             expected_gripper = -np.sign(2.0 * raw_action[:, 6] - 1.0)
             expected_gripper[native] = np.clip(raw_action[native, 6], -1, 1)
