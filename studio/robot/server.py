@@ -39,6 +39,7 @@ class ArmController:
         self.lock = threading.RLock()
         self.enabled = False
         self.homing = False
+        self.homing_cancelled = threading.Event()
         self.reason: str | None = "尚未使能"
         self.fault: str | None = None
         self.target: tuple[np.ndarray, np.ndarray] | None = None
@@ -120,12 +121,15 @@ class ArmController:
             self.last_command = self.clock()
 
     def disable(self, reason: str = "已停止") -> None:
+        """Stop accepting commands; a homing motion slows down where it is."""
         with self.lock:
             self._disable(reason)
-            self.reason = reason
+            self.homing_cancelled.set()
 
     def recover(self) -> None:
         with self.lock:
+            if self.homing:
+                raise RuntimeError("机械臂正在回初始位")
             self._disable("已恢复，等待使能")
             self.driver.recover()
             self.fault, self.reason = None, "已恢复，等待使能"
@@ -137,20 +141,22 @@ class ArmController:
             if self.fault is not None:
                 raise RuntimeError(f"机械臂已停机，请先恢复：{self.fault}")
             self._disable("正在回初始位")
-            self.reason, self.homing = "正在回初始位", True
+            self.homing, self.homing_cancelled = True, threading.Event()
+            cancelled = self.homing_cancelled
 
         def run():
             error = None
             try:
                 self.driver.set_gripper(False)
-                self.driver.home()
+                self.driver.home(cancelled)
             except Exception as exc:
                 error = f"{type(exc).__name__}: {exc}"
                 LOG.exception("Homing failed")
             with self.lock:
                 self.homing, self.target, self.gripper = False, None, -1.0
                 self.fault = error
-                self.reason = "回初始位失败，需要人工恢复" if error else "已到初始位，等待使能"
+                self.reason = ("回初始位失败，需要人工恢复" if error else "回初始位已中断" if cancelled.is_set()
+                               else "已到初始位，等待使能")
 
         threading.Thread(target=run, daemon=True, name="robot-home").start()
 
@@ -231,9 +237,12 @@ class RobotServer:
     def _handle(self, request: dict[str, Any]) -> dict[str, Any]:
         controller, operation = self.controller, request.get("op")
         if operation in ("command", "hold"):
-            result = controller.command(request.get("action")) if operation == "command" else controller.hold() or {}
+            try:
+                result = controller.command(request.get("action")) if operation == "command" else controller.hold() or {}
+            except ArmFault:
+                result = {}
             state = controller.state()
-            if state["fault"] is not None:  # the arm stopped itself between two commands
+            if state["fault"] is not None:  # the arm stopped itself during this step or since the last one
                 raise RuntimeError(f"机械臂已停机：{state['fault']}")
             return {**result, "state": state}
         if operation in ("enable", "disable", "recover", "home"):

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import threading
 import time
+from contextlib import contextmanager
 from typing import Any, Protocol
 
 import numpy as np
@@ -26,12 +27,22 @@ class ArmFault(RuntimeError):
     """The arm stopped itself (reflex, limit, lost connection); an operator must recover it."""
 
 
+@contextmanager
+def arm_faults():
+    """franky reports what stopped an asynchronous motion from its next call."""
+    try:
+        yield
+    except ArmFault:
+        raise
+    except Exception as exc:
+        raise ArmFault(f"{type(exc).__name__}: {exc}") from exc
+
+
 class ArmDriver(Protocol):
     def state(self) -> dict[str, Any]: ...  # position, rotation, joints, gripper_width, wrench
     def move_to(self, position: np.ndarray, rotation: np.ndarray) -> None: ...  # returns at once
     def set_gripper(self, closed: bool) -> None: ...  # returns at once
-    def home(self) -> None: ...  # blocks until the arm is at its start posture
-    def stop(self) -> None: ...
+    def home(self, cancelled: threading.Event) -> None: ...  # blocks until the arm arrived or stopped on the way
     def recover(self) -> None: ...
     def close(self) -> None: ...
 
@@ -96,15 +107,10 @@ class FrankyDriver:
             getattr(self.robot, f"joint_{name}_limit").set(values)
         self.hand = FrankaHand(franky.Gripper(address), config.raw["gripper"])
 
-    def _check(self) -> None:
-        try:
-            self.robot.poll_motion()  # raises what stopped an asynchronous motion
-        except Exception as exc:
-            raise ArmFault(f"{type(exc).__name__}: {exc}") from exc
-
     def state(self) -> dict[str, Any]:
-        self._check()
-        state = self.robot.state
+        with arm_faults():
+            self.robot.poll_motion()
+            state = self.robot.state
         pose = np.asarray(state.O_T_EE.matrix if hasattr(state.O_T_EE, "matrix") else state.O_T_EE, dtype=np.float64)
         if pose.shape == (16,):
             pose = pose.reshape(4, 4, order="F")  # libfranka stores poses column by column
@@ -114,30 +120,30 @@ class FrankyDriver:
 
     def move_to(self, position, rotation) -> None:
         target = self.franky.Affine(np.asarray(position), quaternion_from_rotation(rotation))
-        try:
+        with arm_faults():
             self.robot.move(self.franky.CartesianMotion(target), asynchronous=True)
-        except Exception as exc:
-            raise ArmFault(f"{type(exc).__name__}: {exc}") from exc
 
     def set_gripper(self, closed: bool) -> None:
         self.hand.set(closed)
 
-    def home(self) -> None:
-        self.stop()
+    def _finish_motion(self, timeout: float = 3.0) -> None:
+        with arm_faults():
+            if not self.robot.join_motion(timeout=timeout):
+                raise ArmFault("The current motion did not finish in time")
+
+    def home(self, cancelled: threading.Event) -> None:
+        self._finish_motion()  # the control mode cannot change while the arm moves
         try:
-            self.robot.relative_dynamics_factor = self.config.raw["home"]["relative_speed"]
-            self.robot.move(self.franky.JointMotion(self.config.home_joints.tolist()))
-        except Exception as exc:
-            raise ArmFault(f"{type(exc).__name__}: {exc}") from exc
+            with arm_faults():
+                self.robot.relative_dynamics_factor = self.config.raw["home"]["relative_speed"]
+                self.robot.move(self.franky.JointMotion(self.config.home_joints.tolist()), asynchronous=True)
+                while not self.robot.join_motion(timeout=0.05):
+                    if cancelled.is_set():
+                        self.robot.move(self.franky.JointStopMotion(), asynchronous=True)
+                        self._finish_motion()
+                        return
         finally:
             self.robot.relative_dynamics_factor = 1.0
-
-    def stop(self) -> None:
-        try:
-            self.robot.stop()
-            self.robot.join_motion(timeout=2)
-        except Exception as exc:
-            raise ArmFault(f"{type(exc).__name__}: {exc}") from exc
 
     def recover(self) -> None:
         if not self.robot.recover_from_errors():
@@ -145,11 +151,13 @@ class FrankyDriver:
 
     def close(self) -> None:
         self.hand.close()
-        self.stop()
+        self._finish_motion()
 
 
 class MockArm:
     """A kinematic arm for development and tests: it follows targets with a short lag."""
+
+    home_seconds = 1.0
 
     def __init__(self, config: RobotConfig, clock=time.monotonic):
         self.config, self.clock = config, clock
@@ -180,11 +188,10 @@ class MockArm:
     def set_gripper(self, closed):
         self.closed = bool(closed)
 
-    def home(self):
+    def home(self, cancelled):
+        if cancelled.wait(self.home_seconds):
+            return
         self.position, self.rotation = np.array([0.4511, 0.0, 0.2544]), np.diag([1.0, -1.0, -1.0])
-        self.target = self.position, self.rotation
-
-    def stop(self):
         self.target = self.position, self.rotation
 
     def recover(self):

@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 import copy
+import subprocess
+import sys
 import threading
 import time
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -13,7 +16,7 @@ from scipy.spatial.transform import Rotation
 from studio.robot.cameras import CameraPair, find_realsense, square
 from studio.robot.client import RobotClient, RobotError
 from studio.robot.config import CONFIG, load_robot_config, validate
-from studio.robot.drivers import MockArm
+from studio.robot.drivers import ArmFault, FrankyDriver, MockArm
 from studio.robot.motion import (next_target, quaternion_from_rotation, rotation_from_quaternion,
                                  rotation_from_rotvec, rotvec_from_rotation)
 from studio.robot.observation import policy_observation
@@ -284,6 +287,18 @@ def test_the_watchdog_runs_without_the_platform(running_server):
     client.close()
 
 
+def test_a_fault_is_reported_the_same_way_for_commands_and_holds(running_server):
+    config, server, arm = running_server
+    client = RobotClient(config, *server.address)
+    for operation in (lambda: client.command([0.0] * 7), client.hold):
+        client.enable()
+        arm.fault = "cartesian_reflex"
+        with pytest.raises(RobotError, match="^机械臂已停机：cartesian_reflex$"):
+            operation()
+        client.recover()
+    client.close()
+
+
 def test_mismatched_limits_between_the_machines_are_refused(running_server):
     config, server, _ = running_server
     raw = copy.deepcopy(config.raw)
@@ -294,14 +309,107 @@ def test_mismatched_limits_between_the_machines_are_refused(running_server):
 
 def test_homing_blocks_motion_and_ends_disabled(running_server):
     config, server, arm = running_server
-    release = threading.Event()
-    arm.home = lambda: release.wait(2)
+    arm.home_seconds = 0.3
     client = RobotClient(config, *server.address)
     assert client.home()["homing"]
-    with pytest.raises(RobotError, match="回初始位"):
-        client.enable()
-    release.set()
+    for operation in (client.enable, client.recover, client.home):
+        with pytest.raises(RobotError, match="回初始位"):
+            operation()
     wait_for(lambda: not client.state()["homing"])
-    assert not client.state()["enabled"]
+    state = client.state()
+    assert not state["enabled"] and "已到初始位" in state["reason"]
     client.enable()
     client.close()
+
+
+@pytest.mark.parametrize("lost", [False, True])
+def test_homing_stops_on_request_and_when_the_platform_is_lost(running_server, lost):
+    config, server, arm = running_server
+    arm.home_seconds = 60
+    client = RobotClient(config, *server.address)
+    client.home()
+    client.close() if lost else client.disable()
+    wait_for(lambda: not server.controller.homing)
+    assert server.controller.reason == "回初始位已中断" and server.controller.fault is None
+    client.close()
+
+
+class FakeFrankyRobot:
+    """The documented behavior of franky's asynchronous motions, without an arm."""
+
+    def __init__(self, address):
+        self.motions, self.remaining, self.error, self.factors = [], 0, None, []
+
+    def __getattr__(self, name):
+        if not name.endswith("_limit"):
+            raise AttributeError(name)
+        limits = self.__dict__.setdefault("limits", {})
+        return SimpleNamespace(set=lambda value: limits.__setitem__(name, value))
+
+    def __setattr__(self, name, value):
+        if name == "relative_dynamics_factor":
+            self.factors.append(value)
+        super().__setattr__(name, value)
+
+    def move(self, motion, asynchronous=False):
+        assert asynchronous
+        if self.remaining and self.motions[-1][0][:5] != motion[0][:5]:
+            raise RuntimeError("The type of motion cannot change during runtime")
+        self.motions.append(motion)
+        self.remaining = {"JointMotion": 1000, "JointStopMotion": 1, "CartesianMotion": 2}[motion[0]]
+
+    def join_motion(self, timeout=None):
+        if self.error:
+            error, self.error, self.remaining = self.error, None, 0
+            raise RuntimeError(error)
+        if timeout:  # a long wait lets a short motion finish
+            self.remaining = max(0, self.remaining - round(timeout / 0.05))
+        return self.remaining == 0
+
+    def poll_motion(self):
+        return self.join_motion(0)
+
+
+@pytest.fixture
+def franky_driver(monkeypatch):
+    motion = lambda name: lambda *args: (name, *args)
+    monkeypatch.setitem(sys.modules, "franky", SimpleNamespace(
+        Robot=FakeFrankyRobot, Gripper=lambda address: SimpleNamespace(width=0.08), Affine=motion("Affine"),
+        CartesianMotion=motion("CartesianMotion"), JointMotion=motion("JointMotion"),
+        JointStopMotion=motion("JointStopMotion")))
+    raw = copy.deepcopy(robot_config().raw)
+    raw["server"]["robot_ip"] = "192.0.2.1"
+    driver = FrankyDriver(validate(raw))
+    yield driver
+    driver.hand.close()
+
+
+def test_the_franka_driver_homes_slowly_and_brakes_when_cancelled(franky_driver):
+    robot = franky_driver.robot
+    assert robot.limits["translation_velocity_limit"] <= 1.7 and len(robot.limits["joint_velocity_limit"]) == 7
+    franky_driver.move_to(np.zeros(3), np.eye(3))
+    cancelled = threading.Event()
+    cancelled.set()
+    franky_driver.home(cancelled)
+    assert [motion[0] for motion in robot.motions] == ["CartesianMotion", "JointMotion", "JointStopMotion"]
+    assert robot.factors[-2:] == [franky_driver.config.raw["home"]["relative_speed"], 1.0]
+    robot.motions.clear()
+    franky_driver.home(threading.Event())
+    assert [motion[0] for motion in robot.motions] == ["JointMotion"]
+
+
+def test_the_franka_driver_reports_a_reflex_as_a_fault(franky_driver):
+    for call in (franky_driver.state, lambda: franky_driver.home(threading.Event())):
+        franky_driver.robot.error = "cartesian_reflex"
+        with pytest.raises(ArmFault, match="cartesian_reflex"):
+            call()
+    assert franky_driver.robot.relative_dynamics_factor == 1.0
+
+
+def test_the_control_machine_needs_only_numpy_and_yaml():
+    code = ("import sys; import studio.robot.server; "
+            "print([name for name in ('torch', 'cv2', 'scipy', 'fastapi', 'pydantic', 'core', 'sim', 'franky') "
+            "if name in sys.modules])")
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True,
+                            cwd=CONFIG.parents[2])
+    assert result.stdout.strip() == "[]"
